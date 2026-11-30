@@ -24,6 +24,7 @@ import {
   GROUPS,
   describe,
 } from "./auditText";
+import { InviteTree } from "./InviteTree";
 
 /** Entries asked of Stoat at a time (its most) */
 const PAGE = 100;
@@ -52,6 +53,8 @@ export function AuditLog(props: { server: Server }) {
   const [by, setBy] = createSignal<string>();
   /** what robots did (roles given by themselves and the like) is noise */
   const [robots, setRobots] = createSignal(false);
+  /** who came in by whose invite, instead of Stoat's record */
+  const [invites, setInvites] = createSignal(false);
   /** a filter changed while a page was on its way: that page is dropped */
   let round = 0;
 
@@ -143,8 +146,11 @@ export function AuditLog(props: { server: Server }) {
       <Filters>
         <button
           type="button"
-          class={chip({ active: group() === "all" })}
-          onClick={() => setGroup("all")}
+          class={chip({ active: !invites() && group() === "all" })}
+          onClick={() => {
+            setInvites(false);
+            setGroup("all");
+          }}
         >
           Tudo
         </button>
@@ -152,8 +158,9 @@ export function AuditLog(props: { server: Server }) {
           {(one) => (
             <button
               type="button"
-              class={chip({ active: group() === one.id })}
+              class={chip({ active: !invites() && group() === one.id })}
               onClick={() => {
+                setInvites(false);
                 setGroup(one.id);
                 if (shown().length < ENOUGH) void load(false);
               }}
@@ -173,115 +180,125 @@ export function AuditLog(props: { server: Server }) {
         >
           <Symbol size={14}>smart_toy</Symbol> Robôs
         </button>
+        <button
+          type="button"
+          class={chip({ active: invites() })}
+          title="Quem entrou pelo convite de quem, em árvore"
+          onClick={() => setInvites((on) => !on)}
+        >
+          <Symbol size={14}>account_tree</Symbol> Quem convidou
+        </button>
       </Filters>
 
-      <Show when={by()}>
-        {(id) => (
-          <OnlyBy>
-            Só o que <Name>{userName(id())}</Name> fez
-            <button
-              type="button"
-              class={chip()}
-              onClick={() => {
-                setBy(undefined);
-                void load(true);
-              }}
-            >
-              Ver de todos
-            </button>
-          </OnlyBy>
-        )}
+      <Show when={!invites()} fallback={<InviteTree server={props.server} />}>
+        <Show when={by()}>
+          {(id) => (
+            <OnlyBy>
+              Só o que <Name>{userName(id())}</Name> fez
+              <button
+                type="button"
+                class={chip()}
+                onClick={() => {
+                  setBy(undefined);
+                  void load(true);
+                }}
+              >
+                Ver de todos
+              </button>
+            </OnlyBy>
+          )}
+        </Show>
+
+        <List>
+          <For each={shown()}>
+            {(entry) => {
+              const line = describe(entry.action);
+              const at = decodeTime(entry._id);
+              const author = () => client().users.get(entry.user);
+              return (
+                <Row data-audit={entry.action.type}>
+                  <Avatar
+                    src={author()?.animatedAvatarURL}
+                    fallback={author()?.displayName ?? "?"}
+                    size={32}
+                  />
+                  <Body>
+                    <Sentence>
+                      <AuthorButton
+                        type="button"
+                        title="Ver só o que esta pessoa fez"
+                        onClick={() => {
+                          setBy(entry.user);
+                          void load(true);
+                        }}
+                      >
+                        {userName(entry.user)}
+                      </AuthorButton>
+                      <For each={line.parts}>{(part) => partView(part)}</For>
+                    </Sentence>
+                    <For each={line.details}>
+                      {(detail) => (
+                        <Detail>
+                          <For each={detail}>{(part) => partView(part)}</For>
+                        </Detail>
+                      )}
+                    </For>
+                    <Show when={entry.reason}>
+                      <Detail>Motivo: {entry.reason}</Detail>
+                    </Show>
+                    <When title={time(at).format("LLLL")}>
+                      {time(at).calendar()}
+                    </When>
+                  </Body>
+                  <Icon danger={!!line.danger}>
+                    <Symbol size={20}>{line.icon}</Symbol>
+                  </Icon>
+                </Row>
+              );
+            }}
+          </For>
+        </List>
+
+        <Switch>
+          <Match when={error()}>
+            <Note>
+              {error()}{" "}
+              <button
+                type="button"
+                class={chip()}
+                onClick={() => void load(!entries().length)}
+              >
+                Tentar de novo
+              </button>
+            </Note>
+          </Match>
+          <Match when={loading()}>
+            <Note>
+              <CircularProgress />
+            </Note>
+          </Match>
+          <Match when={more()}>
+            <Note>
+              <Show when={!shown().length}>
+                Nada desse tipo nos registros mais recentes.{" "}
+              </Show>
+              <Button variant="tonal" onPress={() => void load(false)}>
+                Carregar mais antigos
+              </Button>
+            </Note>
+          </Match>
+          <Match when={!shown().length}>
+            <Note>
+              {entries().length
+                ? "Nada desse tipo no registro."
+                : "Nada registrado ainda. Banimentos, expulsões, cargos e mudanças no grupo aparecem aqui."}
+            </Note>
+          </Match>
+          <Match when={true}>
+            <Note>Fim do registro.</Note>
+          </Match>
+        </Switch>
       </Show>
-
-      <List>
-        <For each={shown()}>
-          {(entry) => {
-            const line = describe(entry.action);
-            const at = decodeTime(entry._id);
-            const author = () => client().users.get(entry.user);
-            return (
-              <Row data-audit={entry.action.type}>
-                <Avatar
-                  src={author()?.animatedAvatarURL}
-                  fallback={author()?.displayName ?? "?"}
-                  size={32}
-                />
-                <Body>
-                  <Sentence>
-                    <AuthorButton
-                      type="button"
-                      title="Ver só o que esta pessoa fez"
-                      onClick={() => {
-                        setBy(entry.user);
-                        void load(true);
-                      }}
-                    >
-                      {userName(entry.user)}
-                    </AuthorButton>
-                    <For each={line.parts}>{(part) => partView(part)}</For>
-                  </Sentence>
-                  <For each={line.details}>
-                    {(detail) => (
-                      <Detail>
-                        <For each={detail}>{(part) => partView(part)}</For>
-                      </Detail>
-                    )}
-                  </For>
-                  <Show when={entry.reason}>
-                    <Detail>Motivo: {entry.reason}</Detail>
-                  </Show>
-                  <When title={time(at).format("LLLL")}>
-                    {time(at).calendar()}
-                  </When>
-                </Body>
-                <Icon danger={!!line.danger}>
-                  <Symbol size={20}>{line.icon}</Symbol>
-                </Icon>
-              </Row>
-            );
-          }}
-        </For>
-      </List>
-
-      <Switch>
-        <Match when={error()}>
-          <Note>
-            {error()}{" "}
-            <button
-              type="button"
-              class={chip()}
-              onClick={() => void load(!entries().length)}
-            >
-              Tentar de novo
-            </button>
-          </Note>
-        </Match>
-        <Match when={loading()}>
-          <Note>
-            <CircularProgress />
-          </Note>
-        </Match>
-        <Match when={more()}>
-          <Note>
-            <Show when={!shown().length}>
-              Nada desse tipo nos registros mais recentes.{" "}
-            </Show>
-            <Button variant="tonal" onPress={() => void load(false)}>
-              Carregar mais antigos
-            </Button>
-          </Note>
-        </Match>
-        <Match when={!shown().length}>
-          <Note>
-            {entries().length
-              ? "Nada desse tipo no registro."
-              : "Nada registrado ainda. Banimentos, expulsões, cargos e mudanças no grupo aparecem aqui."}
-          </Note>
-        </Match>
-        <Match when={true}>
-          <Note>Fim do registro.</Note>
-        </Match>
-      </Switch>
     </Page>
   );
 }

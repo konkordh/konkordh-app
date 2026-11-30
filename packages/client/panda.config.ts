@@ -21,6 +21,11 @@ export default defineConfig({
   theme: {
     extend: {
       keyframes: {
+        // Konkord: the rainbow card colour turning
+        konkordHue: {
+          "0%": { filter: "hue-rotate(0deg)" },
+          "100%": { filter: "hue-rotate(360deg)" },
+        },
         // Konkord: a soft ring that grows out of a button and fades (the
         // "Update" pill)
         konkordPulseRing: {

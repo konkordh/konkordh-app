@@ -2,7 +2,54 @@ import { For, Show } from "solid-js";
 
 import { css } from "styled-system/css";
 
-import type { WornItem } from "@revolt/rtc/cosmeticItems";
+import { type WornItem, CARD_COLOR } from "@revolt/rtc/cosmeticItems";
+
+/**
+ * Konkord: a profile
+ * card's colour, a layer behind its content (the card needs `position`;
+ * whatever has its own background inside stays on top). From the colour to
+ * the card's own grey, top to bottom, so the text stays readable; the
+ * rainbow turns slowly (still with "reduce motion")
+ */
+const cardTint = css({
+  isolation: "isolate",
+  // the ring around the photo (ProfileBanner's AvatarRing, the preview's
+  // miniPhoto): the card's colour where the photo sits, not a grey circle
+  "--konkord-ring":
+    "color-mix(in srgb, var(--konkord-card) 44%, var(--md-sys-color-surface-container-high))",
+  "&[data-rainbow]": {
+    "--konkord-ring":
+      "color-mix(in srgb, #8e4ec6 22%, var(--md-sys-color-surface-container-high))",
+  },
+  "&::before": {
+    content: '""',
+    position: "absolute",
+    inset: 0,
+    borderRadius: "inherit",
+    zIndex: -1,
+    pointerEvents: "none",
+    background:
+      "linear-gradient(180deg, color-mix(in srgb, var(--konkord-card) 50%, var(--md-sys-color-surface-container-high)), color-mix(in srgb, var(--konkord-card) 16%, var(--md-sys-color-surface-container-high)))",
+  },
+  "&[data-rainbow]::before": {
+    background:
+      "linear-gradient(180deg, color-mix(in srgb, var(--md-sys-color-surface-container-high) 45%, transparent), color-mix(in srgb, var(--md-sys-color-surface-container-high) 82%, transparent)), linear-gradient(135deg, #e5484d, #ffc53d, #46a758, #0090ff, #8e4ec6, #d6409f)",
+    animation: "konkordHue 12s linear infinite",
+    _motionReduce: { animation: "none" },
+  },
+});
+
+/** what a card spreads on itself to wear its colour (nothing: no colour) */
+export function cardColorProps(color?: string): {
+  class?: string;
+  style?: Record<string, string>;
+  "data-rainbow"?: "";
+} {
+  if (!color || !CARD_COLOR.test(color)) return {};
+  return color === "rainbow"
+    ? { class: cardTint, "data-rainbow": "" }
+    : { class: cardTint, style: { "--konkord-card": color } };
+}
 
 /**
  * Konkord: a profile effect (profile customization, rtc/cosmetics.ts) over

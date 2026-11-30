@@ -185,7 +185,9 @@ const AvatarRing = styled("div", {
     marginTop: "-48px",
     padding: "4px",
     borderRadius: "50%",
-    background: "var(--md-sys-color-surface-container-high)",
+    // Konkord: on a coloured card, the card's colour (ProfileCosmetics.tsx)
+    background:
+      "var(--konkord-ring, var(--md-sys-color-surface-container-high))",
     _phone: { alignSelf: "flex-start", marginLeft: "var(--gap-md)" },
   },
 });

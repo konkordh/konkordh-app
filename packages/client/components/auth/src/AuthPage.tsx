@@ -525,7 +525,7 @@ export function AuthPage(props: { children: JSX.Element }) {
               >
                 <IconButton
                   variant="tonal"
-                  aria-label="Cancel login"
+                  aria-label="Cancelar entrada"
                   onPress={() => {
                     state.auth.popNextPath();
                     openModal({ type: "swap_user" });
@@ -564,7 +564,7 @@ export function AuthPage(props: { children: JSX.Element }) {
 
               <IconButton
                 variant="tonal"
-                aria-label="Toggle color theme"
+                aria-label="Trocar tema claro/escuro"
                 onPress={() =>
                   state.theme.setMode(
                     state.theme.activeTheme.darkMode ? "light" : "dark",

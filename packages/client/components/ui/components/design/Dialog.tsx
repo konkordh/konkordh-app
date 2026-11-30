@@ -414,6 +414,12 @@ const ScrollContent = styled("div", {
 const Content = styled("div", {
   base: {
     color: "var(--md-sys-color-on-surface-variant)",
+    // Konkord: the dialog's whole width from the start (in
+    // its row it took only its content's width: a profile without "about
+    // me" opened narrow, with empty space on the right, and grew when the
+    // text came)
+    flexGrow: 1,
+    minWidth: 0,
   },
   variants: {
     fullscreen: {

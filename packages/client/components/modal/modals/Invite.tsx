@@ -5,6 +5,7 @@ import { useNavigate } from "@solidjs/router";
 import { useMutation } from "@tanstack/solid-query";
 import { ServerPublicInvite } from "stoat.js";
 
+import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import { Avatar, Dialog, DialogProps, Row } from "@revolt/ui";
 
 import { useModals } from "..";
@@ -20,6 +21,11 @@ export function InviteModal(props: DialogProps & Modals & { type: "invite" }) {
   const join = useMutation(() => ({
     mutationFn: () => (props.invite as ServerPublicInvite).join(),
     onSuccess(server) {
+      // Konkord: who brought whom (the group's moderators see it)
+      konkordVoice.inviteNote("joined", {
+        code: (props.invite as ServerPublicInvite).code,
+        group: server.id,
+      });
       navigate(server.path);
     },
     onError: showError,

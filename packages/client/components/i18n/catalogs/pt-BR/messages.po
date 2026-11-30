@@ -1201,7 +1201,7 @@ msgstr "clique para pedir no #ajuda"
 msgid "Click to choose another key"
 msgstr "Clique para escolher outra tecla"
 msgid "Click the star on GIFs to stash them here."
-msgstr ""
+msgstr "Clique na estrela de um GIF para guardá-lo aqui."
 
 #: components/ui/components/features/profiles/ProfileBanner.tsx
 msgid "Click to copy username"
@@ -2339,7 +2339,6 @@ msgstr "Favoritar emoji"
 #: components/ui/components/utils/GifEmbed.tsx
 #~ msgid "Favourite Gif"
 #~ msgstr "Favoritar GIF"
-msgstr ""
 
 #: components/app/menus/MessageContextMenu.tsx
 #: components/ui/components/utils/GifEmbed.tsx
@@ -2352,7 +2351,6 @@ msgstr "Favoritar GIF"
 msgid "Favourites"
 msgstr "Favoritos"
 
-msgstr ""
 
 #: components/app/interface/settings/user/Feedback.tsx
 #: components/app/interface/settings/UserSettings.tsx
@@ -2461,7 +2459,7 @@ msgid "Friend"
 msgstr "Amigo"
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Frequently Used"
-msgstr ""
+msgstr "Mais usados"
 
 #: src/interface/Friends.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
@@ -3550,7 +3548,7 @@ msgid "No results"
 msgstr "Nenhum resultado"
 #: components/modal/modals/QuickSwitch.tsx
 msgid "No recent channels"
-msgstr ""
+msgstr "Nenhum canal recente"
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
 msgid "No role overrides have been configured."
@@ -4356,7 +4354,7 @@ msgid "Report GIF"
 msgstr "Denunciar GIF"
 #: components/app/menus/shared/GifboxContextMenu.tsx
 msgid "Report GIF"
-msgstr ""
+msgstr "Denunciar GIF"
 
 #: components/app/menus/MessageContextMenu.tsx
 msgid "Report message"
@@ -4575,7 +4573,7 @@ msgid "Search for GIFs..."
 msgstr "Buscar GIFs..."
 #: components/modal/modals/QuickSwitch.tsx
 msgid "Search channels"
-msgstr ""
+msgstr "Buscar canais"
 
 #: components/modal/modals/AddBot.tsx
 msgid "Search for groups..."
@@ -4814,7 +4812,7 @@ msgid "Show 'copy ID' in context menus"
 msgstr "Mostrar \"Copiar ID\" no menu do botão direito"
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Sharp"
-msgstr ""
+msgstr "Retos"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Show corrections and suggestions as you type."

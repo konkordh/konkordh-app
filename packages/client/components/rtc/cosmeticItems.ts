@@ -153,7 +153,31 @@ export const isNameStyle = (value: unknown): value is NameStyleId =>
 
 export type Worn = Partial<Record<CosmeticSlot, WornItem>> & {
   namestyle?: NameStyle;
+  /** the profile card's colour (free for everyone): #rrggbb or the rainbow */
+  cardcolor?: CardColor;
 };
+
+/**
+ * Konkord: the card's
+ * colour, as the server keeps it (only this reaches the page's style)
+ */
+export const CARD_COLOR = /^(#[0-9a-f]{6}|rainbow)$/;
+export type CardColor = string;
+/** the ready ones (any other colour can be picked too) */
+export const CARD_COLORS: { color: CardColor; name: string }[] = [
+  { color: "#e5484d", name: "Vermelho" },
+  { color: "#f76b15", name: "Laranja" },
+  { color: "#ffc53d", name: "Amarelo" },
+  { color: "#46a758", name: "Verde" },
+  { color: "#12a594", name: "Água" },
+  { color: "#0090ff", name: "Azul" },
+  { color: "#3e63dd", name: "Anil" },
+  { color: "#8e4ec6", name: "Roxo" },
+  { color: "#d6409f", name: "Rosa" },
+  { color: "#a18072", name: "Café" },
+  { color: "#8b8d98", name: "Cinza" },
+  { color: "#1c2024", name: "Noite" },
+];
 type ForSale = {
   name: string;
   /** centavos; 0: not sold on its own */
@@ -327,6 +351,8 @@ export function wornFrom(value: unknown): Worn | null {
   const name = (value as Record<string, Partial<NameStyle>>).namestyle;
   if (typeof name?.id === "string" && isNameStyle(name.style))
     worn.namestyle = { id: name.id, style: name.style };
+  const card = (value as Record<string, unknown>).cardcolor;
+  if (typeof card === "string" && CARD_COLOR.test(card)) worn.cardcolor = card;
   return Object.keys(worn).length ? worn : null;
 }
 

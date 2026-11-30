@@ -3,6 +3,7 @@ import { createFormControl, createFormGroup } from "solid-forms";
 import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { useNavigate } from "@revolt/routing";
+import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import { Column, Dialog, DialogProps, Form2, Text } from "@revolt/ui";
 
 import { useModals } from "..";
@@ -36,6 +37,11 @@ export function JoinServerModal(
       // TODO: replace
       const acceptedInvite = await props.client.api.post(`/invites/${code}`);
       if (acceptedInvite.type === "Server") {
+        // Konkord: who brought whom (the group's moderators see it)
+        konkordVoice.inviteNote("joined", {
+          code,
+          group: acceptedInvite.server._id,
+        });
         navigate(`/server/${acceptedInvite.server._id}`);
       } else {
         // TODO: group

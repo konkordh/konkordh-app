@@ -6,6 +6,7 @@ import { styled } from "styled-system/jsx";
 
 import { canShareLink, shareLink } from "@revolt/common/lib/share";
 import { useInstance } from "@revolt/instance";
+import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import Instance from "@revolt/instance/Instance";
 import { Dialog, DialogProps, useSnackbar } from "@revolt/ui";
 
@@ -65,7 +66,11 @@ export function CreateInviteModal(
     mutationFn: () =>
       props.channel
         .createInvite()
-        .then(({ _id }) => setLink(getInviteLink(_id, instance))),
+        .then(({ _id }) => {
+          setLink(getInviteLink(_id, instance));
+          // Konkord: who brought whom (the group's moderators see it)
+          konkordVoice.inviteNote("created", { code: _id });
+        }),
     onError: showError,
   }));
 

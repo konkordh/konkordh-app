@@ -8,6 +8,7 @@ import { styled } from "styled-system/jsx";
 
 import { useClient } from "@revolt/client";
 import { useModals } from "@revolt/modal";
+import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import {
   Avatar,
   Button,
@@ -41,6 +42,11 @@ export function Invite(props: Props) {
   const join = useMutation(() => ({
     mutationFn: () => (query.data as ServerPublicInvite).join(),
     onSuccess(server) {
+      // Konkord: who brought whom (the group's moderators see it)
+      konkordVoice.inviteNote("joined", {
+        code: (query.data as ServerPublicInvite).code,
+        group: server.id,
+      });
       navigate(server.path);
     },
     onError: showError,

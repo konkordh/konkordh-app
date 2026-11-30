@@ -4,6 +4,7 @@ import { Portal } from "solid-js/web";
 import type { ServerMember, User } from "stoat.js";
 import { css } from "styled-system/css";
 
+import { floatingElements } from "../../../directives/floating";
 import { UserCardContent } from "../../floating/UserCard";
 
 import { loadProfile } from "./profileCache";
@@ -109,6 +110,12 @@ export function useProfileHover(props: {
       ),
     );
     setHover(true);
+    // Konkord: the mouse on another person: the card opened
+    // by a click on someone else closes (it stayed beside the new one)
+    for (const open of floatingElements()) {
+      const clicked = open.show()?.userCard;
+      if (clicked && clicked.user.id !== user.id) open.hide();
+    }
     if (loadedFor() === user.id) return;
     clearTimeout(intent);
     intent = setTimeout(() => {

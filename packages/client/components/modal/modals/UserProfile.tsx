@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/solid-query";
 import { styled } from "styled-system/jsx";
 
+import { cosmeticsOf } from "@revolt/rtc/cosmetics";
 import { Dialog, DialogProps, Profile } from "@revolt/ui";
+import { cardColorProps } from "@revolt/ui/components/features/profiles/ProfileCosmetics";
 import {
   bannerPreviewOf,
   directBannerUrl,
@@ -15,6 +17,7 @@ export function UserProfileModal(
   props: DialogProps & Modals & { type: "user_profile" },
 ) {
   const { openModal } = useModals();
+  const tint = () => cardColorProps(cosmeticsOf(props.user.id)?.cardcolor);
 
   const query = useQuery(() => ({
     queryKey: ["profile", props.user.id],
@@ -28,7 +31,12 @@ export function UserProfileModal(
       minWidth={560}
       padding={8}
     >
-      <Grid>
+      {/* Konkord: the card's colour (free) behind it all */}
+      <Grid
+        class={tint().class}
+        style={tint().style}
+        data-rainbow={tint()["data-rainbow"]}
+      >
         <Profile.Banner
           width={3}
           user={props.user}
@@ -77,6 +85,9 @@ const Grid = styled("div", {
     gap: "var(--gap-md)",
     padding: "var(--gap-md)",
     gridTemplateColumns: "repeat(3, 1fr)",
+    // (the card's colour is drawn under it)
+    position: "relative",
+    borderRadius: "var(--borderRadius-lg)",
     // Konkord: on a phone one card per row (three small squares broke
     // "Joined" and "Groups" letter by letter and cut the dates)
     _phone: {

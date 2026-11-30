@@ -30,6 +30,7 @@ import {
   konkordVoice,
   setWorn,
 } from "@revolt/rtc";
+import { CARD_COLORS } from "@revolt/rtc/cosmeticItems";
 import { Avatar, Column, Text } from "@revolt/ui";
 import {
   Nameplate,
@@ -39,6 +40,7 @@ import { StyledName } from "@revolt/ui/components/features/profiles/NameStyle";
 import {
   ProfileEffect,
   ProfileFrame,
+  cardColorProps,
 } from "@revolt/ui/components/features/profiles/ProfileCosmetics";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
@@ -348,7 +350,7 @@ function OfferArt(props: {
 
 /** a change in the preview that isn't saved yet */
 type Change = {
-  slot: CosmeticSlot | "namestyle";
+  slot: CosmeticSlot | "namestyle" | "cardcolor";
   /** null: nothing in that place */
   id: string | null;
   name: string;
@@ -392,6 +394,8 @@ export function Cosmetics() {
   >({});
   /** a name style in the preview; null: none */
   const [tryingName, setTryingName] = createSignal<NameStyleItem | null>();
+  /** the card's colour in the preview (free for everyone); null: none */
+  const [tryingCard, setTryingCard] = createSignal<string | null>();
   const [loaded, setLoaded] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [message, setMessage] = createSignal<string>();
@@ -829,6 +833,16 @@ export function Cosmetics() {
     return tried !== undefined ? (tried ?? undefined) : mine().namestyle;
   };
   const myName = () => me()?.displayName ?? me()?.username ?? "";
+  const shownCard = () => {
+    const tried = tryingCard();
+    return tried !== undefined ? (tried ?? undefined) : mine().cardcolor;
+  };
+  /** a colour in the preview (the one I wear again: nothing to save) */
+  function pickCard(color: string | null) {
+    setMessage();
+    if ((mine().cardcolor ?? null) === color) setTryingCard(undefined);
+    else setTryingCard(color);
+  }
 
   function stopTrying(slot: CosmeticSlot) {
     const next = { ...trying() };
@@ -864,6 +878,14 @@ export function Cosmetics() {
         name: name?.name ?? "",
         usable: !name || name.usable,
       });
+    const card = tryingCard();
+    if (card !== undefined && card !== (mine().cardcolor ?? null))
+      list.push({
+        slot: "cardcolor",
+        id: card,
+        name: "cor do cartão",
+        usable: true,
+      });
     return list;
   };
   const toSave = () => changes().filter((change) => change.usable);
@@ -873,6 +895,7 @@ export function Cosmetics() {
   function reset() {
     setTrying({});
     setTryingName(undefined);
+    setTryingCard(undefined);
     setWanted();
     setMessage();
   }
@@ -889,6 +912,7 @@ export function Cosmetics() {
       }
       if (!alive) return;
       if (change.slot === "namestyle") setTryingName(undefined);
+      else if (change.slot === "cardcolor") setTryingCard(undefined);
       else stopTrying(change.slot);
     }
     if (!alive || failed) return;
@@ -946,7 +970,10 @@ export function Cosmetics() {
   }
 
   /** @returns whether it was saved */
-  async function wear(slot: CosmeticSlot | "namestyle", item: string | null) {
+  async function wear(
+    slot: CosmeticSlot | "namestyle" | "cardcolor",
+    item: string | null,
+  ) {
     setBusy(true);
     try {
       const worn = await konkordVoice.wearCosmetic(slot, item);
@@ -1037,6 +1064,7 @@ export function Cosmetics() {
           photo={me()?.avatarURL}
           name={me()?.displayName}
           nameStyle={shownName()?.style}
+          cardColor={shownCard()}
         />
         {/* Konkord: nothing changes until it is saved */}
         <div class={previewActions}>
@@ -1543,6 +1571,70 @@ export function Cosmetics() {
         </Column>
       </Show>
 
+      {/* Konkord */}
+      <Column gap="sm">
+        <Text class="title" size="small">
+          Cor do cartão
+        </Text>
+        <Text size="small">
+          Grátis para todos: o fundo do seu cartão de perfil.
+        </Text>
+        <div class={swatches} role="listbox" aria-label="Cor do cartão">
+          <button
+            type="button"
+            class={swatch}
+            classList={{ [swatchOn]: !shownCard() }}
+            aria-selected={!shownCard()}
+            title="Nenhuma"
+            disabled={busy()}
+            onClick={() => pickCard(null)}
+          >
+            <Symbol size={18}>block</Symbol>
+          </button>
+          <For each={CARD_COLORS}>
+            {(one) => (
+              <button
+                type="button"
+                class={swatch}
+                classList={{ [swatchOn]: shownCard() === one.color }}
+                aria-selected={shownCard() === one.color}
+                title={one.name}
+                style={{ background: one.color }}
+                disabled={busy()}
+                onClick={() => pickCard(one.color)}
+              />
+            )}
+          </For>
+          <button
+            type="button"
+            class={cx(swatch, swatchRainbow)}
+            classList={{ [swatchOn]: shownCard() === "rainbow" }}
+            aria-selected={shownCard() === "rainbow"}
+            title="Arco-íris (animado)"
+            disabled={busy()}
+            onClick={() => pickCard("rainbow")}
+          />
+          {/* any other colour: the browser's own picker */}
+          <label
+            class={swatch}
+            classList={{ [swatchOn]: isOwnColor(shownCard()) }}
+            title="Escolher outra cor"
+            style={
+              isOwnColor(shownCard()) ? { background: shownCard() } : undefined
+            }
+          >
+            <Symbol size={18}>colorize</Symbol>
+            <input
+              type="color"
+              class={swatchInput}
+              value={shownCard()?.startsWith("#") ? shownCard() : "#3e63dd"}
+              disabled={busy()}
+              onInput={(e) => pickCard(e.currentTarget.value.toLowerCase())}
+            />
+          </label>
+        </div>
+      </Column>
+
       {/* Konkord: the piece tapped and its buttons,
           in sight while the list goes on (a computer has the preview on top) */}
       <Show when={tappedNow()}>
@@ -1659,11 +1751,19 @@ function MiniCard(props: {
   photo?: string;
   name?: string;
   nameStyle?: string;
+  /** the card's colour (free for everyone) */
+  cardColor?: string;
 }) {
+  const tint = () => cardColorProps(props.cardColor);
   return (
     <div
-      class={miniCard}
-      style={{ width: `${props.width}px`, height: `${props.height}px` }}
+      class={cx(miniCard, tint().class)}
+      data-rainbow={tint()["data-rainbow"]}
+      style={{
+        width: `${props.width}px`,
+        height: `${props.height}px`,
+        ...tint().style,
+      }}
     >
       <div class={miniBanner} />
       <Show when={props.name}>
@@ -1683,6 +1783,61 @@ function MiniCard(props: {
     </div>
   );
 }
+
+/** a colour of my own (not one of the ready ones, nor the rainbow) */
+const isOwnColor = (color?: string) =>
+  !!color?.startsWith("#") && !CARD_COLORS.some((one) => one.color === color);
+
+const swatches = css({
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "8px",
+});
+
+const swatch = css({
+  position: "relative",
+  display: "grid",
+  placeItems: "center",
+  width: "36px",
+  height: "36px",
+  borderRadius: "50%",
+  border: "2px solid var(--md-sys-color-outline-variant)",
+  background: "var(--md-sys-color-surface-container-highest)",
+  color: "var(--md-sys-color-on-surface)",
+  cursor: "pointer",
+  transition: "transform 0.15s ease-out",
+  _hover: { transform: "scale(1.08)" },
+  _disabled: { cursor: "default", opacity: 0.6 },
+});
+
+const swatchOn = css({
+  borderColor: "var(--md-sys-color-on-surface)",
+  boxShadow: "0 0 0 2px var(--md-sys-color-primary)",
+});
+
+/** (the colours turn in a layer of their own: the "selected" ring stays put) */
+const swatchRainbow = css({
+  overflow: "hidden",
+  "&::before": {
+    content: '""',
+    position: "absolute",
+    inset: 0,
+    background:
+      "conic-gradient(#e5484d, #ffc53d, #46a758, #0090ff, #8e4ec6, #d6409f, #e5484d)",
+    animation: "konkordHue 6s linear infinite",
+    _motionReduce: { animation: "none" },
+  },
+});
+
+/** the browser's colour picker, invisible over its circle */
+const swatchInput = css({
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  opacity: 0,
+  cursor: "pointer",
+});
 
 const miniCard = css({
   position: "relative",
@@ -1704,7 +1859,8 @@ const miniPhoto = css({
   top: "calc(34% - 20px)",
   borderRadius: "50%",
   padding: "3px",
-  background: "var(--md-sys-color-surface-container-highest)",
+  background:
+    "var(--konkord-ring, var(--md-sys-color-surface-container-highest))",
 });
 
 const miniName = css({

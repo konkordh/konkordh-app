@@ -89,6 +89,21 @@ export function keepUnchanged(
  */
 export type SavedSound = { id: string; name: string; at: number };
 
+/** Konkord: someone who came into a group by an invite */
+export type InviteEntry = {
+  user: string;
+  /** the name they had when they came in (kept if they leave or delete the account) */
+  name: string | null;
+  /** who made the invite, when it was made in this app */
+  inviter: string | null;
+  /** the invite maker's username, as Stoat shows it */
+  inviterName: string | null;
+  code: string | null;
+  at: number;
+  /** times they left and came back since */
+  again: number;
+};
+
 /** Konkord: a VIP plan for sale (prices from our server only) */
 export type VipPlan = {
   id: string;
@@ -942,9 +957,12 @@ class KonkordVoiceGateway {
     };
   }
 
-  /** Konkord: put on (an item id) or take off (null) what goes in a slot */
+  /**
+   * Konkord: put on (an item id; for the card, its colour) or take off
+   * (null) what goes in a slot
+   */
   async wearCosmetic(
-    slot: CosmeticSlot | "namestyle",
+    slot: CosmeticSlot | "namestyle" | "cardcolor",
     item: string | null,
   ): Promise<Worn> {
     const token = this.#session();
@@ -1541,6 +1559,49 @@ class KonkordVoiceGateway {
       }
     }
     return false;
+  }
+
+  /**
+   * Konkord: who brought whom (the voice server keeps it for the group's
+   * moderators): an invite made in this app, its page opened, or an entry
+   * into a group by one. Never in the way: a failure only loses the note
+   */
+  inviteNote(
+    action: "created" | "opened" | "joined",
+    body: { code: string; group?: string },
+  ) {
+    const token = this.#session();
+    if (!this.url || !token || !body.code) return;
+    fetch(`${this.url}/invites/${action}`, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", "X-Session-Token": token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }).catch(() => {});
+  }
+
+  /**
+   * Konkord: a group's entries by invite, newest first (only for whoever may
+   * see its audit log); null when the voice server can't say
+   */
+  async inviteLog(group: string): Promise<InviteEntry[] | null> {
+    const token = this.#session();
+    if (!this.url || !token) return null;
+    try {
+      const response = await fetch(`${this.url}/invites/log`, {
+        method: "POST",
+        redirect: "error",
+        headers: { "Content-Type": "application/json", "X-Session-Token": token },
+        body: JSON.stringify({ group }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!response.ok) return null;
+      const { entries } = (await response.json()) as { entries?: InviteEntry[] };
+      return Array.isArray(entries) ? entries : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

@@ -74,13 +74,13 @@ export function Discover() {
               .then((bot) => new PublicBot(client(), bot))
               .then((bot) => openModal({ type: "add_bot", invite: bot }));
           } else {
-            alert("Missing handler for " + data.url);
+            alert("Este link do Descobrir ainda não abre no Konkordh: " + data.url);
           }
 
           break;
         }
         case "applyTheme": {
-          alert("revite themes are not supported!");
+          alert("Temas do Revite não funcionam no Konkordh.");
           break;
         }
       }

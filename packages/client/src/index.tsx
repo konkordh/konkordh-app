@@ -118,7 +118,11 @@ function InviteRedirect() {
         // TODO: add a helper to stoat.js for this
         .api.get(`/invites/${params.code as ""}`)
         .then((invite) => PublicChannelInvite.from(client(), invite))
-        .then((invite) => openModal({ type: "invite", invite }))
+        .then((invite) => {
+          // Konkord: the invite's page opened (counted for its maker)
+          konkordVoice.inviteNote("opened", { code: params.code! });
+          openModal({ type: "invite", invite });
+        })
         .catch(showError);
     }
   });

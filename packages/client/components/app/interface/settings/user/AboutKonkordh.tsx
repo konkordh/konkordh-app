@@ -22,6 +22,8 @@ const KONKORDH_LINKS = {
   site: "https://konkordh.com/",
   privacy: "https://konkordh.com/privacidade.html",
   vipTerms: "https://konkordh.com/termos-vip.html",
+  // the AGPL-3.0 asks that users can get the source of what they run
+  source: "https://github.com/konkordh/konkordh-app",
 };
 
 /**
@@ -141,6 +143,13 @@ export function AboutKonkordh(props: { stoatLinks?: StoatLinks }) {
           rel="noopener noreferrer"
         >
           Termos do VIP
+        </a>
+        <a
+          href={KONKORDH_LINKS.source}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Código-fonte
         </a>
       </nav>
 

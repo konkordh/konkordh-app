@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/solid-query";
 import { JSX, onMount, Show } from "solid-js";
-import { css, cva } from "styled-system/css";
+import { css, cva, cx } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
 import { useDevice } from "@revolt/common";
@@ -10,6 +10,7 @@ import { cosmeticsOf } from "@revolt/rtc/cosmetics";
 
 import { Profile } from "../features";
 import {
+  cardColorProps,
   ProfileEffect,
   ProfileFrame,
 } from "../features/profiles/ProfileCosmetics";
@@ -101,6 +102,8 @@ export function UserCardContent(
     queryFn: () => loadProfile(props.user),
   }));
   const close = () => props.onClose?.();
+  /** Konkord: the card's colour (free) */
+  const tint = () => cardColorProps(cosmeticsOf(props.user.id)?.cardcolor);
   const bannerUrl = () =>
     props.preview &&
     (query.data?.banner?.size ?? Infinity) > ANIMATED_BANNER_MAX_BYTES
@@ -111,12 +114,20 @@ export function UserCardContent(
     <>
       {/* Konkord: the card's profile effect and frame sit over it, outside
           its scrolling */}
-      <div class={shell}>
+      <div
+        class={cx(shell, tint().class)}
+        style={tint().style}
+        data-rainbow={tint()["data-rainbow"]}
+      >
         <div
           use:invisibleScrollable={{ class: base() }}
           // Konkord: its own layer (will-change) kept the text under the
-          // frame and effect whatever its z-index (see Sections)
-          style={{ "will-change": "auto" }}
+          // frame and effect whatever its z-index (see Sections); with a
+          // colour, the card's grey gives way to it
+          style={{
+            "will-change": "auto",
+            background: tint().class ? "transparent" : undefined,
+          }}
           on:pointerdown={(e) => {
             e.preventDefault();
           }}
