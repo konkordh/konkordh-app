@@ -1,0 +1,107 @@
+diff --git a/src/signals/internal/useObservableState.ts b/src/signals/internal/useObservableState.ts
+index 0dbad47..d5b61e4 100644
+--- a/src/signals/internal/useObservableState.ts
++++ b/src/signals/internal/useObservableState.ts
+@@ -3,7 +3,7 @@
+ 
+ // @ts-ignore
+ import type { Observable } from 'rxjs'
+-import { createEffect, createSignal } from 'solid-js'
++import { createEffect, createSignal, onCleanup } from 'solid-js'
+ 
+ /**
+  * @internal
+@@ -14,7 +14,8 @@ export function useObservableState<T>(observable: Observable<T> | undefined, sta
+     // observable state doesn't run in SSR
+     if (typeof window === 'undefined' || !observable) return
+     const subscription = observable.subscribe(setState)
+-    return () => subscription.unsubscribe()
++    // Konkord: Solid ignores a cleanup returned by an effect (this came from React)
++    onCleanup(() => subscription.unsubscribe())
+   }, [observable])
+   return state
+ }
+diff --git a/src/signals/useIsMuted.ts b/src/signals/useIsMuted.ts
+index 3be7d65..5e85f6e 100644
+--- a/src/signals/useIsMuted.ts
++++ b/src/signals/useIsMuted.ts
+@@ -8,7 +8,7 @@ import {
+ } from '@livekit/components-core'
+ import type { Participant, Track } from 'livekit-client'
+ import { useEnsureParticipant } from '../context'
+-import { Accessor, createEffect, createSignal } from 'solid-js'
++import { Accessor, createEffect, createSignal, onCleanup } from 'solid-js'
+ 
+ /** @public */
+ export interface UseIsMutedOptions {
+@@ -43,7 +43,8 @@ export function useIsMuted(
+ 
+   createEffect(() => {
+     const listener = mutedObserver(ref).subscribe(setIsMuted)
+-    return () => listener.unsubscribe()
++    // Konkord: Solid ignores a cleanup returned by an effect (this came from React)
++    onCleanup(() => listener.unsubscribe())
+   }, [getTrackReferenceId(ref)])
+ 
+   return isMuted
+diff --git a/src/signals/useMediaTrackBySourceOrName.ts b/src/signals/useMediaTrackBySourceOrName.ts
+index 42ba28e..bca9d47 100644
+--- a/src/signals/useMediaTrackBySourceOrName.ts
++++ b/src/signals/useMediaTrackBySourceOrName.ts
+@@ -4,7 +4,7 @@
+ import type { TrackIdentifier } from '@livekit/components-core'
+ import { isTrackReference } from '@livekit/components-core'
+ import { setupMediaTrack, log, isLocal, getTrackByIdentifier } from '@livekit/components-core'
+-import { createEffect, createMemo, createSignal } from 'solid-js'
++import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
+ import type { JSX } from 'solid-js/jsx-runtime'
+ 
+ /** @public */
+@@ -47,7 +47,8 @@ export function useMediaTrackBySourceOrName(
+       setTrack(publication?.track)
+     })
+ 
+-    return () => subscription.unsubscribe()
++    // Konkord: Solid ignores a cleanup returned by an effect (this came from React)
++    onCleanup(() => subscription.unsubscribe())
+   })
+ 
+   createEffect(() => {
+@@ -63,11 +64,12 @@ export function useMediaTrackBySourceOrName(
+       }
+     }
+     previousElement = el
+-    return () => {
++    // Konkord: Solid ignores a cleanup returned by an effect (this came from React)
++    onCleanup(() => {
+       if (previousElement) {
+         t?.detach(previousElement)
+       }
+-    }
++    })
+   })
+ 
+   createEffect(() => {
+diff --git a/src/signals/useTracks.ts b/src/signals/useTracks.ts
+index 3f8a22f..d33bad6 100644
+--- a/src/signals/useTracks.ts
++++ b/src/signals/useTracks.ts
+@@ -1,7 +1,7 @@
+ // @livekit/components-react@2.0.4
+ // Apache-2.0
+ 
+-import { Accessor, createEffect, createMemo, createSignal } from 'solid-js'
++import { Accessor, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
+ 
+ import {
+   SourcesArray,
+@@ -77,7 +77,8 @@ export function useTracks<T extends SourcesArray = Track.Source[]>(
+       setParticipants(participants)
+     })
+ 
+-    return () => subscription.unsubscribe()
++    // Konkord: Solid ignores a cleanup returned by an effect (this came from React)
++    onCleanup(() => subscription.unsubscribe())
+   }, [room(), JSON.stringify(options.updateOnlyOn), JSON.stringify(sources)])
+ 
+   const maybeTrackReferences = createMemo(() => {

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Pagamento · Konkordh</title>
+    <link rel="icon" href="/favicon.ico" />
+    <!--
+      Konkord: where Mercado Pago sends the buyer back after paying
+      (payments.mjs, success/pending/failure url). The purchase started in the
+      desktop app (which opened the browser) or in a tab of the site that is
+      still open and already shows the VIP by itself, so this page only says
+      so: it needs no login and loads nothing of the app. The buyer
+      used to land on the whole app again, in the browser.
+    -->
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #14121c;
+        --card: #1f1c2b;
+        --line: #322e44;
+        --text: #e6e1e5;
+        --soft: #a9a3b5;
+        --accent: #a78bfa;
+        --ok: #6ee7a8;
+        --warn: #fbbf24;
+        --bad: #f87171;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          16px/1.5 system-ui,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+      }
+      main {
+        width: 100%;
+        max-width: 480px;
+        margin: 0 16px;
+        padding: 28px 24px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        text-align: center;
+      }
+      .mark {
+        font-size: 44px;
+        line-height: 1;
+        margin-bottom: 12px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 8px;
+      }
+      p {
+        margin: 0 0 12px;
+        color: var(--soft);
+      }
+      .ok .mark,
+      .ok h1 {
+        color: var(--ok);
+      }
+      .pending .mark,
+      .pending h1 {
+        color: var(--warn);
+      }
+      .failed .mark,
+      .failed h1 {
+        color: var(--bad);
+      }
+      button {
+        margin-top: 8px;
+        padding: 10px 18px;
+        border: none;
+        border-radius: 999px;
+        font: inherit;
+        font-weight: 600;
+        color: #14121c;
+        background: var(--accent);
+        cursor: pointer;
+        transition: filter 0.12s ease-out;
+      }
+      button:hover {
+        filter: brightness(1.1);
+      }
+      a {
+        color: var(--accent);
+      }
+      small {
+        display: block;
+        margin-top: 16px;
+        color: var(--soft);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="box">
+      <div class="mark" id="mark">✓</div>
+      <h1 id="title">Pronto</h1>
+      <p id="what"></p>
+      <p>
+        <strong>Volte para o Konkordh</strong>: para o app (no computador ou
+        no celular) ou para a aba em que você clicou em comprar. Esta aba pode
+        ser fechada.
+      </p>
+      <button type="button" id="close">Fechar esta aba</button>
+      <small id="closeHelp" hidden>
+        O navegador não deixou fechar sozinho: feche esta aba pelo X dela
+        (no computador, Ctrl+W).
+      </small>
+      <small>
+        Comprou pelo site e já fechou aquela aba?
+        <a href="/">Abrir o Konkordh no navegador</a>.
+      </small>
+    </main>
+    <script>
+      (function () {
+        var query = new URLSearchParams(location.search);
+        var said = (
+          query.get("status") ||
+          query.get("collection_status") ||
+          query.get("payment_status") ||
+          ""
+        ).toLowerCase();
+        var kinds = {
+          ok: ["approved", "accredited", "processed", "paid", "success"],
+          pending: [
+            "pending",
+            "in_process",
+            "action_required",
+            "waiting_transfer",
+            "waiting_payment",
+            "processing",
+          ],
+          failed: ["rejected", "failure", "failed", "cancelled", "canceled", "null"],
+        };
+        var kind = "unknown";
+        for (var name in kinds) if (kinds[name].indexOf(said) >= 0) kind = name;
+        var texts = {
+          ok: ["✓", "Pagamento aprovado", "Seu VIP já está valendo. No Konkordh ele aparece sozinho em alguns segundos, em Configurações → VIP."],
+          pending: ["⏳", "Esperando o pagamento", "Assim que o Mercado Pago confirmar (o Pix costuma ser na hora; o boleto, até 3 dias), o VIP começa sozinho. Não precisa fazer mais nada."],
+          failed: ["✕", "O pagamento não foi concluído", "Nada foi cobrado. Se quiser, tente de novo pelo Konkordh, em Configurações → VIP."],
+          unknown: ["✓", "Voltando do Mercado Pago", "Se o pagamento foi aprovado, o VIP aparece sozinho no Konkordh em alguns segundos, em Configurações → VIP."],
+        };
+        // Konkord: back from paying a pack or a piece of the
+        // profile customizations (payments.mjs: ?shop-order=…)
+        if (query.has("shop-order"))
+          texts = {
+            ok: ["✓", "Pagamento aprovado", "Sua compra já é sua. No Konkordh ela aparece sozinha em alguns segundos, em Configurações → Personalização."],
+            pending: ["⏳", "Esperando o pagamento", "Assim que o Mercado Pago confirmar (o Pix costuma ser na hora), a compra aparece sozinha no Konkordh. Não precisa fazer mais nada."],
+            failed: ["✕", "O pagamento não foi concluído", "Nada foi cobrado. Se quiser, tente de novo pelo Konkordh, em Configurações → Personalização."],
+            unknown: ["✓", "Voltando do Mercado Pago", "Se o pagamento foi aprovado, a compra aparece sozinha no Konkordh em alguns segundos, em Configurações → Personalização."],
+          };
+        var text = texts[kind];
+        document.getElementById("box").className = kind;
+        document.getElementById("mark").textContent = text[0];
+        document.getElementById("title").textContent = text[1];
+        document.getElementById("what").textContent = text[2];
+        document.getElementById("close").addEventListener("click", function () {
+          window.close();
+          // still here: the browser only lets a page close a tab it opened
+          setTimeout(function () {
+            document.getElementById("closeHelp").hidden = false;
+          }, 300);
+        });
+      })();
+    </script>
+  </body>
+</html>

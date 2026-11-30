@@ -1,0 +1,72 @@
+import { Trans } from "@lingui/solid/macro";
+
+import { useClient } from "@revolt/client";
+import {
+  Avatar,
+  OverflowingText,
+  Ripple,
+  Symbol,
+  typography,
+} from "@revolt/ui";
+
+import { css } from "styled-system/css";
+import { useSettingsNavigation } from "../Settings";
+import {
+  SidebarButton,
+  SidebarButtonContent,
+  SidebarButtonTitle,
+} from "../_layout/SidebarButton";
+
+/**
+ * Account Card
+ */
+export function AccountCard() {
+  const client = useClient();
+  const { page, navigate } = useSettingsNavigation();
+
+  return (
+    <SidebarButton
+      onClick={() => navigate("account")}
+      aria-selected={page() === "account"}
+    >
+      <Ripple />
+      <SidebarButtonTitle>
+        <Avatar size={36} src={client().user?.animatedAvatarURL} />
+        <SidebarButtonContent>
+          <OverflowingText
+            class={typography({ class: "label", size: "small" })}
+          >
+            {client().user?.displayName}
+          </OverflowingText>
+          <Trans>My Account</Trans>
+        </SidebarButtonContent>
+      </SidebarButtonTitle>
+      {/*<SidebarButtonIcon>
+        <Symbol size={20}>error</Symbol>
+      </SidebarButtonIcon>*/}
+    </SidebarButton>
+  );
+}
+
+export function BackCard(props: { onClose?: () => void }) {
+  return (
+    <SidebarButton
+      class={"back " + mobileOnly}
+      onClick={props.onClose}
+      noDrawer
+    >
+      <Ripple />
+      <SidebarButtonTitle>
+        <Symbol>arrow_back</Symbol>
+        <SidebarButtonContent>
+          <Trans>Back</Trans>
+        </SidebarButtonContent>
+      </SidebarButtonTitle>
+    </SidebarButton>
+  );
+}
+
+const mobileOnly = css({
+  display: "none",
+  _tablet: { display: "flex" },
+});

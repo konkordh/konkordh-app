@@ -1,0 +1,327 @@
+@import "@fontsource/inter/300";
+@import "@fontsource/inter/400";
+@import "@fontsource/inter/500";
+@import "@fontsource/inter/600";
+@import "@fontsource/inter/700";
+@import "@fontsource/inter/800";
+@import "@fontsource/jetbrains-mono";
+
+* {
+  box-sizing: border-box;
+}
+
+/* The app never scrolls the page itself, so stop scroll gestures from
+   chaining up to it, otherwise iOS Safari can pull-to-refresh mid-scroll */
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
+/* Usable area after safe areas, also for #floating */
+:root {
+  --inset-top: env(safe-area-inset-top);
+  --inset-right: env(safe-area-inset-right);
+  --inset-bottom: env(safe-area-inset-bottom);
+  --inset-left: env(safe-area-inset-left);
+}
+
+/* The keyboard covers the home indicator, so sit right on top of it */
+:root:has(
+  :is(
+    textarea,
+    [contenteditable="true"],
+    input:not([type="checkbox"], [type="radio"], [type="range"])
+  ):focus
+) {
+  --inset-bottom: 0px;
+}
+
+/* The page itself never scrolls, colours here are just until the theme loads */
+html {
+  overflow: hidden;
+  background: #191919;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background: #191919;
+  font-family: var(--fonts-primary);
+}
+
+/* Konkord: a call in full screen puts #floating in the top layer, over a
+   black backdrop; give it the theme's background (gradient included) */
+#floating:fullscreen {
+  background: var(
+    --konkord-app-bg,
+    var(--md-sys-color-surface-container-lowest)
+  );
+}
+
+/* Konkord: the app is a fixed full window layout, a menu or tooltip reaching
+   past the edge must never add a native page scrollbar */
+html,
+body {
+  overflow: hidden;
+}
+
+/* Konkord: while loading, the cat in the symbol hops and its sound bars dance */
+.konkord-mark-animated .konkord-mark-head {
+  transform-box: view-box;
+  transform-origin: 256px 470px;
+  animation: konkord-mark-hop 1.6s ease-in-out infinite;
+}
+@keyframes konkord-mark-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  15% {
+    transform: translateY(0) scale(1.03, 0.97);
+  }
+  45% {
+    transform: translateY(-16px) scale(0.99, 1.02);
+  }
+  70% {
+    transform: translateY(0) scale(1.01, 0.99);
+  }
+}
+.konkord-mark-animated .konkord-mark-bar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: konkord-mark-eq 1s ease-in-out infinite;
+}
+.konkord-mark-animated .konkord-mark-bar:nth-child(2) {
+  animation-delay: -0.33s;
+}
+.konkord-mark-animated .konkord-mark-bar:nth-child(3) {
+  animation-delay: -0.66s;
+}
+@keyframes konkord-mark-eq {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+/* Konkord: a category's channels sliding open and closed (ServerSidebar) */
+/* a one row grid shrinks to exactly its content's height (0fr ↔ 1fr) */
+.konkord-channel-in,
+.konkord-channel-out {
+  display: grid;
+}
+.konkord-channel-in > *,
+.konkord-channel-out > * {
+  min-height: 0;
+  overflow: hidden;
+}
+.konkord-channel-in {
+  animation: konkord-channel-in 260ms ease-out backwards;
+}
+.konkord-channel-out {
+  animation: konkord-channel-out 200ms ease-in forwards;
+}
+@keyframes konkord-channel-in {
+  from {
+    opacity: 0;
+    grid-template-rows: 0fr;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    grid-template-rows: 1fr;
+    transform: none;
+  }
+}
+@keyframes konkord-channel-out {
+  from {
+    opacity: 1;
+    grid-template-rows: 1fr;
+  }
+  to {
+    opacity: 0;
+    grid-template-rows: 0fr;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .konkord-channel-in,
+  .konkord-channel-out {
+    animation: none;
+  }
+}
+@keyframes konkord-splash-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .konkord-mark-animated .konkord-mark-head,
+  .konkord-mark-animated .konkord-mark-bar {
+    animation: none;
+  }
+}
+
+/* iOS pans the page up for the keyboard instead of resizing it, so keep
+   #root a plain box and let Safari move it */
+#root {
+  position: relative;
+  height: calc(100svh - var(--inset-top) - var(--inset-bottom));
+  margin: var(--inset-top) var(--inset-right) var(--inset-bottom)
+    var(--inset-left);
+  overflow: clip;
+  /* Keep the app's z-indexes below #floating, as position: fixed used to */
+  isolation: isolate;
+  background: #191919;
+}
+
+/* HighlightJs */
+/*!
+  Theme: GitHub Dark
+  Description: Dark theme as seen on github.com
+  Author: github.com
+  Maintainer: @Hirse
+  Updated: 2021-05-15
+
+  Outdated base version: https://github.com/primer/github-syntax-dark
+  Current colors taken from GitHub's CSS
+*/
+
+.hljs {
+  color: #c9d1d9;
+  background: #0d1117;
+}
+
+.hljs-doctag,
+.hljs-keyword,
+.hljs-meta .hljs-keyword,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable.language_ {
+  color: #ff7b72;
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-title.function_ {
+  color: #d2a8ff;
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: #79c0ff;
+}
+
+.hljs-regexp,
+.hljs-string,
+.hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+
+.hljs-built_in,
+.hljs-symbol {
+  color: #ffa657;
+}
+
+.hljs-comment,
+.hljs-code,
+.hljs-formula {
+  color: #8b949e;
+}
+
+.hljs-name,
+.hljs-quote,
+.hljs-selector-tag,
+.hljs-selector-pseudo {
+  color: #7ee787;
+}
+
+.hljs-subst {
+  color: #c9d1d9;
+}
+
+.hljs-section {
+  color: #1f6feb;
+  font-weight: bold;
+}
+
+.hljs-bullet {
+  color: #f2cc60;
+}
+
+.hljs-emphasis {
+  color: #c9d1d9;
+  font-style: italic;
+}
+
+.hljs-strong {
+  color: #c9d1d9;
+  font-weight: bold;
+}
+
+.hljs-addition {
+  color: #aff5b4;
+  background-color: #033a16;
+}
+
+.hljs-deletion {
+  color: #ffdcd7;
+  background-color: #67060c;
+}
+
+.hljs-char.escape_,
+.hljs-link,
+.hljs-params,
+.hljs-property,
+.hljs-punctuation,
+.hljs-tag {
+  /* purposely ignored */
+}
+
+/* Konkord: profile customizations (rtc/cosmetics.ts). They always play
+   (measured: 10 pictures playing ~3% of a core). With "play
+   only under the pointer" (data-cosmetics-hover on the page, a setting for
+   weaker PCs) decoration and nameplate show their first frame and play
+   while the pointer is on the row (data-cosmetic-host) or on the picture
+   itself; where they should always play (the open profile) data-animate is
+   set. Never with "reduce motion". */
+[data-cosmetic-still] {
+  display: none;
+}
+:root[data-cosmetics-hover] [data-cosmetic-anim] {
+  display: none;
+}
+:root[data-cosmetics-hover] [data-cosmetic-still] {
+  display: inline;
+}
+:root[data-cosmetics-hover] [data-animate] > [data-cosmetic-anim],
+:root[data-cosmetics-hover] [data-cosmetic-host]:hover [data-cosmetic-anim],
+:root[data-cosmetics-hover] svg:hover > g > [data-cosmetic-anim] {
+  display: inline;
+}
+:root[data-cosmetics-hover] [data-animate] > [data-cosmetic-still],
+:root[data-cosmetics-hover] [data-cosmetic-host]:hover [data-cosmetic-still],
+:root[data-cosmetics-hover] svg:hover > g > [data-cosmetic-still] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-cosmetic-anim] {
+    display: none !important;
+  }
+  [data-cosmetic-still] {
+    display: inline !important;
+  }
+}

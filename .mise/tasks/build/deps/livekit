@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="Build LiveKit dependencies"
+set -e
+
+# Konkord: our fix (patches/solid-livekit-components.patch: effects that never
+# let go of their listeners) goes in first, once; the submodule stays the
+# original project's commit
+patch="$PWD/patches/solid-livekit-components.patch"
+dir=packages/solid-livekit-components
+if git -C "$dir" apply --check "$patch" 2>/dev/null; then
+  git -C "$dir" apply "$patch"
+elif ! git -C "$dir" apply --reverse --check "$patch" 2>/dev/null; then
+  echo "solid-livekit-components: the patch no longer applies (submodule updated?): redo it" >&2
+  exit 1
+fi
+
+pnpm --filter solid-livekit-components build

@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.konkordh.app",
+      "sha256_cert_fingerprints": [
+        "12:CC:E0:52:58:E3:40:65:19:3B:5B:9B:72:31:87:9C:03:17:91:7C:2C:82:0A:39:DA:EB:0E:18:F2:55:0D:76"
+      ]
+    }
+  }
+]

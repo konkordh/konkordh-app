@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 128" width="720" height="128" preserveAspectRatio="xMaxYMid slice">
+<defs>
+<linearGradient id="bg" x1="0" x2="1"><stop offset="0" stop-color="#0d1b2a" stop-opacity="0"/><stop offset=".45" stop-color="#0d1b2a" stop-opacity=".55"/><stop offset="1" stop-color="#101d3a"/></linearGradient>
+<linearGradient id="a1" x1="0" x2="1"><stop offset="0" stop-color="#2cf0b0" stop-opacity="0"/><stop offset=".6" stop-color="#2cf0b0" stop-opacity=".75"/><stop offset="1" stop-color="#7a5cff" stop-opacity=".9"/></linearGradient>
+<linearGradient id="a2" x1="0" x2="1"><stop offset="0" stop-color="#7a5cff" stop-opacity="0"/><stop offset=".7" stop-color="#b06cff" stop-opacity=".6"/><stop offset="1" stop-color="#2cc8f0" stop-opacity=".8"/></linearGradient>
+<filter id="b"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="720" height="128" fill="url(#bg)"/>
+<g filter="url(#b)">
+<path d="M300 90 C420 20 520 120 720 40 L720 70 C540 140 430 40 300 110 Z" fill="url(#a1)"><animateTransform attributeName="transform" type="translate" values="0 0;-30 6;0 0" dur="7s" repeatCount="indefinite"/></path>
+<path d="M360 60 C470 110 590 0 720 80 L720 100 C590 30 480 130 360 80 Z" fill="url(#a2)"><animateTransform attributeName="transform" type="translate" values="0 0;24 -5;0 0" dur="9s" repeatCount="indefinite"/></path>
+</g>
+<g fill="#fff">
+<circle cx="560" cy="22" r="1.4" opacity=".8"><animate attributeName="opacity" values=".2;1;.2" dur="2.4s" begin="0s" repeatCount="indefinite"/></circle>
+<circle cx="640" cy="104" r="1.1" opacity=".6"><animate attributeName="opacity" values=".2;1;.2" dur="3.1s" begin="0.8s" repeatCount="indefinite"/></circle>
+<circle cx="690" cy="30" r="1.6" opacity=".9"><animate attributeName="opacity" values=".2;1;.2" dur="2.7s" begin="1.5s" repeatCount="indefinite"/></circle>
+<circle cx="610" cy="64" r="1" opacity=".5"/>
+</g>
+</svg>
