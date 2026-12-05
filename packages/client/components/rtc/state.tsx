@@ -19,6 +19,7 @@ import {
 } from "solid-livekit-components";
 
 import { useLingui } from "@lingui/solid/macro";
+import { Channel } from "@stoat/lib";
 import {
   AudioProcessorOptions,
   ConnectionState,
@@ -38,7 +39,6 @@ import {
   VideoEncoding,
   VideoPresets,
 } from "livekit-client";
-import { Channel } from "stoat.js";
 import { ulid } from "ulid";
 
 import { SoundController, useClient, useSound } from "@revolt/client";
@@ -48,9 +48,11 @@ import { ModalController, useModals } from "@revolt/modal";
 import { useState } from "@revolt/state";
 import {
   CameraHeight,
+  HIGH_FPS,
   isEconomyStream,
   NoiseSuppresionState,
   ScreenShareQualityName,
+  startsAt30,
   streamViewerLimit,
   Voice as VoiceSettings,
 } from "@revolt/state/stores/Voice";
@@ -74,6 +76,7 @@ import { activeDeafenKey, deafenPresses } from "./deafenKey";
 import {
   type DirectCopy,
   type SendSample,
+  appName,
   captureFps,
   DirectStreams,
   senderEncoder,
@@ -100,18 +103,25 @@ import {
   readMove,
   roomOfToken,
 } from "./memberMove";
+import { leftConversation, peopleChannel } from "./peopleCall";
 import {
   type PushToTalkReach,
   pushToTalkDropsOnBlur,
   toPushToTalkReach,
 } from "./pushToTalkReach";
+import { BACK_MS, othersIn, ring, rings } from "./ringing";
+import { isPerson, KONKORD_ROBOTS } from "./robots";
 import { setSenderEncoding } from "./senderEncoding";
-import { SessionRestore } from "./SessionRestore";
+import { BannerStack, SessionRestore } from "./SessionRestore";
 import { soundboard } from "./soundboard";
+import { BACKUP_BITRATE, StoatBackup } from "./stoatBackup";
+import { StoatBridge } from "./stoatBridge";
+import { STREAM_BITRATES } from "./streamBitrates";
 import {
   ALIVE_EVERY_MS,
   clearStreamAlive,
   clearStreamDied60,
+  deathCause,
   deathMessage,
   gpuName,
   markStreamAlive,
@@ -132,6 +142,8 @@ import { STREAM_INFO_IDLE_MS, streamInfoChanged } from "./streamInfo";
 import { ceilingFor } from "./streamPlan";
 import { StreamPlanNotice } from "./StreamPlanNotice";
 import { previewLoop } from "./streamPreview";
+import { StreamWaitNotice } from "./StreamWaitNotice";
+import { knownUpload, uploadBudget } from "./uploadSpeed";
 import {
   type VoiceCounters,
   VOICE_WINDOW_MS,
@@ -142,11 +154,7 @@ import {
 import { preloadDpdfnet, VoiceProcessor } from "./VoiceProcessor";
 
 type State =
-  | "READY"
-  | "DISCONNECTED"
-  | "CONNECTING"
-  | "CONNECTED"
-  | "RECONNECTING";
+  "READY" | "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "RECONNECTING";
 
 export type VoiceLayout = "fullscreen" | "expanded" | "collapsed" | undefined;
 
@@ -206,6 +214,8 @@ const WATCHING_ATTRIBUTE = "konkord.watching";
  * comes back within this long (the streamer stopped and started again)
  */
 const REWATCH_MS = 60_000;
+/** Konkord: our door to Stoat's call shut this long, with someone only there: said */
+const STOAT_UNHEARD_AFTER_MS = 15_000;
 
 /**
  * Konkord: participant attribute with what the streamer is actually sending
@@ -221,15 +231,9 @@ const STREAM_INFO_MS = 3000;
 /**
  * Konkord: stream resolution (height) and frame rate picked while streaming
  */
-export type StreamFormat = { height: 720 | 1080 | 1440; fps: 30 | 60 };
-
-const STREAM_BITRATES: Record<string, number> = {
-  "720-30": 2_500_000,
-  "720-60": 4_000_000,
-  "1080-30": 4_500_000,
-  "1080-60": 6_000_000,
-  "1440-30": 7_000_000,
-  "1440-60": 10_000_000,
+export type StreamFormat = {
+  height: 720 | 1080 | 1440;
+  fps: 30 | typeof HIGH_FPS;
 };
 
 /**
@@ -243,11 +247,11 @@ export type ShareChoice = {
 
 const QUALITY_FORMATS: Partial<Record<ScreenShareQualityName, StreamFormat>> = {
   low: { height: 720, fps: 30 },
-  low60: { height: 720, fps: 60 },
+  low60: { height: 720, fps: HIGH_FPS },
   high: { height: 1080, fps: 30 },
-  hd60: { height: 1080, fps: 60 },
+  hd60: { height: 1080, fps: HIGH_FPS },
   ultra30: { height: 1440, fps: 30 },
-  ultra: { height: 1440, fps: 60 },
+  ultra: { height: 1440, fps: HIGH_FPS },
 };
 
 /**
@@ -491,6 +495,9 @@ export class Voice {
    * Konkord: the server took us out of the call (set by VoiceContext to say so)
    */
   onRemoved?: () => void;
+
+  /** Konkord: whether this user is a user of ours (set by the provider) */
+  isFriend: (id: string) => boolean = () => false;
   /**
    * Konkord: the call the server just took us out of: a move on Stoat's
    * voice server may take us out before its entry to the new call arrives
@@ -535,9 +542,54 @@ export class Voice {
    */
   #direct: Accessor<DirectStreams | undefined>;
   #setDirect: Setter<DirectStreams | undefined>;
+  /** Konkord: streams we can't get directly, through Stoat (stoatBackup.ts) */
+  #backup: Accessor<StoatBackup | undefined>;
+  /** Konkord (one call): voices to and from Stoat's app */
+  #bridge: Accessor<StoatBridge | undefined>;
+  #setBridge: Setter<StoatBridge | undefined>;
+  /**
+   * Konkord: someone is only on Stoat's app and our door to
+   * Stoat's call has been shut a while (joining again, refused): they don't
+   * hear us yet
+   */
+  stoatUnheard: Accessor<boolean>;
+  #setStoatUnheard: Setter<boolean>;
+  /**
+   * Konkord: the voice server of Stoat that answers first, kept 10
+   * minutes: a copy through Stoat joins without asking all of them first
+   */
+  #stoatNode?: { at: number; node: Promise<string | undefined> };
+
+  #pickStoatNode() {
+    const now = Date.now();
+    if (this.#stoatNode && now - this.#stoatNode.at < 10 * 60_000)
+      return this.#stoatNode.node;
+    const node = Promise.any(
+      this.config.features.livekit.nodes.map(async (node) => {
+        await fetch(node.public_url.replace("wss", "https"), {
+          signal: AbortSignal.timeout(3000),
+        });
+        return node.name;
+      }),
+    ).catch(() => undefined);
+    const picked = { at: now, node };
+    this.#stoatNode = picked;
+    // (none answered: asked again next time)
+    void node.then((name) => {
+      if (!name && this.#stoatNode === picked) this.#stoatNode = undefined;
+    });
+    return node;
+  }
+
+  #setBackup: Setter<StoatBackup | undefined>;
   /** Konkord: our stream lowered for the upload (see StreamFit) */
   streamFit: Accessor<FitLevel | undefined>;
   #setStreamFit: Setter<FitLevel | undefined>;
+  /**
+   * Konkord: how fast this computer's internet sends, in bits per second
+   * (measured when a stream starts, uploadSpeed.ts): a stream uses up to 70 %
+   */
+  #uploadBps?: number;
   /**
    * Konkord: a stream we watched came over its streamer's plan and stopped
    * being shown (the streamer's id, for StreamPlanNotice)
@@ -710,6 +762,9 @@ export class Voice {
     this.#setWatching = setWatching;
 
     [this.#direct, this.#setDirect] = createSignal<DirectStreams>();
+    [this.#backup, this.#setBackup] = createSignal<StoatBackup>();
+    [this.#bridge, this.#setBridge] = createSignal<StoatBridge>();
+    [this.stoatUnheard, this.#setStoatUnheard] = createSignal(false);
     [this.streamFit, this.#setStreamFit] = createSignal<FitLevel>();
     [this.overPlan, this.#setOverPlan] = createSignal<string | undefined>(
       undefined,
@@ -949,6 +1004,99 @@ export class Voice {
       });
     });
 
+    // Konkord: a stream the direct link gave up on comes
+    // through Stoat; the direct picture, when it comes, takes over
+    createEffect(() => {
+      const backup = this.#backup();
+      const direct = this.#direct();
+      if (!backup || !direct) return;
+      const ours = this.provider() === "konkord";
+      const watching = ours ? this.watching() : new Set<string>();
+      const want = [...watching].map((identity) => ({
+        identity,
+        direct: !!direct.stream(identity),
+        // (or known not to connect: asked at once)
+        failed:
+          direct.status(identity) === "failed" || direct.unlikely(identity),
+      }));
+      untrack(() => {
+        for (const { identity, direct: came, failed } of want)
+          if (came)
+            backup.directCame(identity, () => !!direct.stream(identity));
+          else if (failed) backup.need(identity);
+        for (const identity of backup.asking())
+          if (!watching.has(identity)) backup.done(identity);
+      });
+    });
+
+    // Konkord: streaming on our server while someone on
+    // Stoat's own app is in Stoat's call of this channel (not in ours: Stoat's
+    // list has our people who are there too), our stream goes up there for
+    // them (stoatBackup.ts setAudience; conversations too since)
+    createEffect(() => {
+      const backup = this.#backup();
+      const channel = this.channel();
+      if (!backup) return;
+      const streaming =
+        this.provider() === "konkord" && this.screenshare() && !!channel;
+      const onStoat = streaming ? [...channel!.voiceParticipants.keys()] : [];
+      untrack(() => {
+        const room = this.room();
+        const me = room?.localParticipant.identity;
+        backup.setAudience(
+          onStoat.some(
+            (id) =>
+              isPerson(id) && id !== me && !room?.remoteParticipants.has(id),
+          ),
+        );
+      });
+    });
+
+    // Konkord (one call): in our call on our server, also in
+    // the channel's call on Stoat's, for people on Stoat's own app to see us
+    // and talk with us (stoatBridge.ts)
+    createEffect(() => {
+      const backup = this.#backup();
+      if (!backup) return;
+      const present =
+        this.provider() === "konkord" && this.state() === "CONNECTED";
+      untrack(() => backup.setPresent(present));
+    });
+
+    // Konkord: said in the call when someone only on Stoat's
+    // app doesn't hear us for a while (see stoatUnheard)
+    createEffect(() => {
+      const bridge = this.#bridge();
+      const channel = this.channel();
+      const shut =
+        !!bridge &&
+        !bridge.connected() &&
+        !!channel &&
+        this.provider() === "konkord" &&
+        this.state() === "CONNECTED" &&
+        [...channel.voiceParticipants.keys()].some((id) => {
+          const room = untrack(() => this.room());
+          return (
+            isPerson(id) &&
+            id !== room?.localParticipant.identity &&
+            !room?.remoteParticipants.has(id)
+          );
+        });
+      if (!shut) return this.#setStoatUnheard(false);
+      const timer = setTimeout(
+        () => this.#setStoatUnheard(true),
+        STOAT_UNHEARD_AFTER_MS,
+      );
+      onCleanup(() => clearTimeout(timer));
+    });
+
+    // Konkord: streaming on our server, Stoat's voice server is
+    // picked now, for a copy through Stoat to start sooner (stoatBackup.ts)
+    createEffect(() => {
+      if (this.provider() === "konkord" && this.screenshare())
+        untrack(() => void this.#pickStoatNode());
+    });
+
     // Share what our stream is actually sending so viewers can tell whose side has problems
     createEffect(() => {
       const room = this.room();
@@ -1150,13 +1298,22 @@ export class Voice {
       });
     });
 
+    // Konkord: leaving a group conversation (or being taken
+    // out) ends its call here at once, on either voice server
+    createEffect(() => {
+      const channel = this.channel();
+      if (channel && this.state() !== "READY" && leftConversation(channel)) {
+        untrack(() => this.disconnect());
+      }
+    });
+
     createEffect(() => {
       const channel = this.channel();
       if (
         channel &&
         this.state() === "CONNECTED" &&
         this.provider() === "stoat" &&
-        konkordVoice.active(channel.serverId) &&
+        konkordVoice.activeFor(channel) &&
         konkordVoice.allowed(channel.id) &&
         !this.screenshare() &&
         !this.video() &&
@@ -1172,6 +1329,14 @@ export class Voice {
       ) {
         untrack(() => void this.connect(channel));
       }
+    });
+
+    // Konkord: who is in a conversation's call on our server, kept while in
+    // it (the call may have started without the conversation open)
+    createEffect(() => {
+      const channel = this.channel();
+      if (channel && peopleChannel(channel) && konkordVoice.enabledFor(channel))
+        onCleanup(konkordVoice.watchRoom(channel.id));
     });
   }
 
@@ -1258,7 +1423,12 @@ export class Voice {
   async connect(
     channel: Channel,
     auth?: { url: string; token: string },
-    options?: { forceStoat?: boolean; moved?: boolean },
+    options?: {
+      forceStoat?: boolean;
+      moved?: boolean;
+      /** Konkord: the second try on our voice server (see below) */
+      again?: boolean;
+    },
   ): Promise<void> {
     // Konkord: before the first call on this computer, offer the microphone
     // test (hearing the noise suppressors); reconnects aren't asked
@@ -1286,6 +1456,13 @@ export class Voice {
       konkordVoice.setAskAge(true);
       return;
     }
+    // Konkord: a second try or the way to Stoat's, after the person
+    // left or went to another call while the age was asked: not joined back
+    if (
+      (options?.again || options?.forceStoat) &&
+      untrack(() => this.channel()?.id) !== channel.id
+    )
+      return;
 
     // Konkord: reconnecting to the same channel (provider switch, restore) keeps
     // the streams being watched and the call chat
@@ -1303,7 +1480,10 @@ export class Voice {
     const switching = sameChannel
       ? this.#switchedCall && untrack(() => this.state()) !== "CONNECTED"
       : !!untrack(() => this.channel()) || !!options?.moved;
-    this.disconnect({ silent: switching });
+    // (a second try or the way to Stoat's: the person never left, no sound)
+    this.disconnect({
+      silent: switching || !!options?.again || !!options?.forceStoat,
+    });
     this.#switchedCall = switching;
     if (sameChannel) {
       this.#setWatching(keepWatching);
@@ -1350,6 +1530,21 @@ export class Voice {
       dynacast: true,
     });
 
+    // Konkord: the streamer picks 1 to 8, changed live, so
+    // the stream doesn't weigh on their PC; in economy mode no more than
+    // 5. The copy for Stoat's app is one of them
+    const viewerLimit = () =>
+      streamViewerLimit(
+        this.#settings.streamViewers,
+        this.#settings.streamEconomy,
+        untrack(() => {
+          const format = this.streamFormat();
+          return format && format !== "text" ? format : undefined;
+        }),
+      );
+    /** the copy for Stoat's app goes out now: a place and its upload taken */
+    const copyGoing = () => !!untrack(() => this.#backup())?.copyGoing();
+
     // Konkord: the first viewers of a stream get it straight from the streamer
     const direct = new DirectStreams(room, {
       // Konkord: on our voice server streams only go directly
@@ -1358,6 +1553,17 @@ export class Voice {
       serverFallback: () => this.provider() !== "konkord",
       // Konkord: the stream's sound too (nothing of a stream on the server)
       directSound: () => this.provider() === "konkord",
+      // Konkord: the link with each streamer is tested before
+      // Watch, so a click asks through Stoat at once when it won't connect
+      precheck: () => this.provider() === "konkord",
+      friend: (identity) => this.isFriend(identity),
+      onPrecheck: (identity, result, ms) => {
+        console.info(
+          `[konkord] direct link test with ${identity}: ${result} (${ms} ms)`,
+        );
+        // (a Watch would go through Stoat: its server picked already)
+        if (result === "failed") void this.#pickStoatNode();
+      },
       // Konkord: counted (anonymously) to know how often and why direct
       // links fail
       onResult: (result) => {
@@ -1390,19 +1596,19 @@ export class Voice {
           audio: false,
           appAudio: false,
         }),
-      // Konkord: the streamer picks 1 to 8, changed live, so
-      // the stream doesn't weigh on their PC; in economy mode no more than
-      // 5. The last to start watching beyond it wait in line
-      maxViewers: () =>
-        streamViewerLimit(
-          this.#settings.streamViewers,
-          this.#settings.streamEconomy,
-          untrack(() => {
-            const format = this.streamFormat();
-            return format && format !== "text" ? format : undefined;
-          }),
-        ),
+      // (the last to start watching beyond it wait in line)
+      maxViewers: () => viewerLimit() - (copyGoing() ? 1 : 0),
+      copyTakers: () => untrack(() => this.#backup())?.needing ?? new Set(),
+      // (a free place: the copy for Stoat's app may take it)
+      onPlaces: () => untrack(() => this.#backup())?.refresh(),
       onFit: (level) => this.#setStreamFit(level),
+      uploadBudget: () => {
+        if (this.provider() !== "konkord") return undefined;
+        const budget = uploadBudget(this.#uploadBps);
+        return budget === undefined
+          ? undefined
+          : Math.max(0, budget - (copyGoing() ? BACKUP_BITRATE : 0));
+      },
       // Konkord: on our voice server each stream is held to its streamer's
       // plan, as the server says it; one over it stops being shown here
       ceilingOf: (identity) =>
@@ -1432,6 +1638,80 @@ export class Voice {
       },
     });
     this.#setDirect(direct);
+
+    // Konkord (one call): voices to and from people on
+    // Stoat's own app, through the same connection to Stoat's call
+    const bridge = new StoatBridge(room, () => {
+      // (someone only there came, left, or turned a camera or stream on/off)
+      this.applyWatching();
+      this.#applyCameras();
+    });
+    this.#setBridge(bridge);
+
+    // Konkord (no relay server): a stream we can't get
+    // directly comes through Stoat's voice server, for us only
+    this.#setBackup(
+      new StoatBackup(room, {
+        enabled: () => this.provider() === "konkord",
+        onStoat: (stoat, why) => bridge.setStoat(stoat, why),
+        // Konkord: the copy for Stoat's app is one viewer
+        // more: only with a place free, and while it goes out the direct
+        // places are one fewer (and its upload counts)
+        // (someone asking for the copy doesn't hold a place with a direct
+        // try going on)
+        copyPlace: (needers) => direct.places(needers) < viewerLimit(),
+        onCopyGoing: () => direct.applyLimit(),
+        // Konkord: as the direct links' (see DirectStreams' onHealth)
+        onHealth: (summary) => {
+          if (this.provider() === "konkord" && errorReportsOn())
+            konkordVoice.reportError({
+              kind: "error",
+              name: "StreamHealth",
+              message: summary,
+            });
+        },
+        // Konkord: why a copy through Stoat didn't happen, this side
+        onProblem: (name, message) => {
+          if (this.provider() === "konkord" && errorReportsOn())
+            konkordVoice.reportError({
+              kind: "error",
+              name,
+              message: cleanMessage(message),
+            });
+        },
+        onResult: (ok, ms, step) =>
+          void konkordVoice.reportDirect({
+            kind: "stream",
+            ok,
+            ...(!ok && { stage: "stoat" as const }),
+            via: "stoat",
+            ...(step && { stoatStep: step }),
+            attempt: 0,
+            local: "",
+            remote: "",
+            app: appName(),
+            sameNetwork: false,
+            ms,
+          }),
+        join: async () => {
+          const channel = untrack(() => this.channel());
+          if (!channel) throw new Error("not in a call");
+          const node = await this.#pickStoatNode();
+          // (never forced: that would take the person out of Stoat's call
+          // on another device). Konkord: in a conversation, the first one in
+          // Stoat's call rings everyone in it on Stoat's app and phone
+          // (voice-ingress, DmCallStart); a copy of a stream is not a call.
+          // Stoat rings who `recipients` lists, minus anyone not in the
+          // conversation: listing only our robot rings nobody (an empty list
+          // would ring everyone)
+          return channel.joinCall(
+            node,
+            false,
+            peopleChannel(channel) ? [...KONKORD_ROBOTS] : undefined,
+          );
+        },
+      }),
+    );
 
     // Konkord: cameras go straight between computers too on our voice server
     // (nothing through it); everyone gets every camera that is on, no click
@@ -1538,7 +1818,8 @@ export class Voice {
     const standIns = new Map<string, TrackReferenceOrPlaceholder>();
     this.vidTracks = () =>
       withoutHiddenVideo(
-        everyTrack(),
+        // Konkord (one call): and people only on Stoat's app
+        [...everyTrack(), ...(this.#bridge()?.tracks() ?? [])],
         (identity) => this.#settings.getUserVideoHidden(identity),
         standIns,
         // Konkord: cameras not accepted yet are a camera that is off too
@@ -1700,8 +1981,26 @@ export class Voice {
       }
     });
 
+    // Konkord (one call): the voice sent to Stoat's call is
+    // muted, back or gone with ours, at once
+    const micToBridge = () => {
+      const pub = room.localParticipant.getTrackPublication(
+        Track.Source.Microphone,
+      );
+      const track = pub?.audioTrack;
+      this.#bridge()?.setMic(
+        track ? (track.sender?.track ?? track.mediaStreamTrack) : undefined,
+        !pub || pub.isMuted,
+      );
+    };
+
     room.addListener("localTrackPublished", (pub) => {
       if (pub.audioTrack && pub.audioTrack.source === Track.Source.Microphone) {
+        pub.audioTrack
+          .off(TrackEvent.Restarted, micToBridge)
+          .on(TrackEvent.Restarted, micToBridge)
+          .off(TrackEvent.TrackProcessorUpdate, micToBridge)
+          .on(TrackEvent.TrackProcessorUpdate, micToBridge);
         if (!pub.audioTrack.getProcessor()) {
           const processor = (this.voiceProcessor = new VoiceProcessor(
             this.#settings,
@@ -1712,16 +2011,37 @@ export class Voice {
             void pub.audioTrack?.sender?.replaceTrack(track).catch(() => {});
             // Konkord: the direct voice links send the same
             this.#directVoice()?.setTrack(track);
+            // ...and the voice bridge to Stoat's call
+            this.#bridge()?.setMic(track, pub.isMuted);
           };
           void pub.audioTrack
             ?.setProcessor(processor)
+            .then(micToBridge)
             .catch((err) => console.warn("[konkord] voice processor:", err));
         }
         this.#directVoice()?.setTrack(
           pub.audioTrack.sender?.track ?? pub.audioTrack.mediaStreamTrack,
         );
+        micToBridge();
       }
     });
+
+    room.on(RoomEvent.TrackMuted, micToBridge);
+    room.on(RoomEvent.TrackUnmuted, micToBridge);
+    room.on(RoomEvent.LocalTrackUnpublished, micToBridge);
+    // ...and our camera's copy there, while it is on
+    const cameraToBridge = () => {
+      const pub = room.localParticipant.getTrackPublication(
+        Track.Source.Camera,
+      );
+      this.#bridge()?.setCamera(
+        pub && !pub.isMuted ? pub.videoTrack?.mediaStreamTrack : undefined,
+      );
+    };
+    room.on(RoomEvent.LocalTrackPublished, cameraToBridge);
+    room.on(RoomEvent.LocalTrackUnpublished, cameraToBridge);
+    room.on(RoomEvent.TrackMuted, cameraToBridge);
+    room.on(RoomEvent.TrackUnmuted, cameraToBridge);
 
     // Konkord: a full reconnect (network change, sleep) drops and re-adds
     // everyone, that isn't people leaving: keep what we watch and stay quiet
@@ -1882,30 +2202,31 @@ export class Voice {
       });
     });
 
-    // Konkord: a Konkord group's calls are always on our voice server (on
-    // Stoat's only while ours is down), a Stoat group's always on Stoat's,
-    // whoever is already in them (one call per channel,
-    // nobody split between two; the robot tells people on Stoat's app
-    // where the call is, see our voice server)
+    // Konkord: every call is on our voice server (on Stoat's only while ours
+    // is down), whoever is already in it; people on Stoat's own app are in
+    // the same call through each of our apps (stoatBridge.ts)
     let provider: VoiceProvider = "stoat";
-    if (
-      !auth &&
-      !options?.forceStoat &&
-      konkordVoice.enabled(channel.serverId)
-    ) {
+    if (!auth && !options?.forceStoat && konkordVoice.enabledFor(channel)) {
       await konkordVoice.ready();
       if (superseded()) return;
     }
     if (
       !auth &&
       !options?.forceStoat &&
-      konkordVoice.active(channel.serverId) &&
+      konkordVoice.activeFor(channel) &&
       konkordVoice.allowed(channel.id)
     ) {
       try {
-        auth = await konkordVoice.token(channel.id, this.#getAuthHeader());
+        auth = await konkordVoice.token(
+          channel.id,
+          this.#getAuthHeader(),
+          false,
+          () => !superseded(),
+        );
         provider = "konkord";
       } catch (err) {
+        // (left or switched while asking: nothing to report, see below)
+        if (superseded()) return;
         // Konkord: no birth date or under 14, not a server problem
         if (err instanceof AgeRequiredError) {
           konkordVoice.setAskAge(true);
@@ -1980,9 +2301,31 @@ export class Voice {
         });
         return;
       }
+      // Konkord: one connect that timed out (a moment without
+      // internet, the app opened again right after closing) carried this
+      // person alone to Stoat's call, the others on ours, a stream there
+      // keeping it split: once more while our server answers
+      // (only when the link itself never came: a network that blocks the
+      // call's traffic fails later, and would only wait twice for Stoat's)
+      if (
+        !options?.again &&
+        /signal/i.test(String((err as Error | undefined)?.message)) &&
+        (await konkordVoice.answersNow())
+      ) {
+        if (superseded()) return;
+        console.warn(
+          "[konkord] voice server didn't connect, it answers: trying again",
+          err,
+        );
+        return this.connect(channel, undefined, { ...options, again: true });
+      }
+      if (superseded()) return;
       console.warn("[konkord] voice server unreachable, using Stoat", err);
       return this.fallbackToStoat(channel);
     }
+
+    // (a DM / group conversation's "started a call" comes from Stoat: the
+    // first one in also joins Stoat's call, stoatBackup.ts)
   }
 
   /**
@@ -2116,7 +2459,7 @@ export class Voice {
       // at half a core; the stream menu says the desktop app is lighter.
       // Free: 720p or 1080p at 30; VIP (only the streamer): up to 1440p 60
       return konkordVoice.vip()
-        ? { heights: [720, 1080, 1440], fps: [30, 60] }
+        ? { heights: [720, 1080, 1440], fps: [30, HIGH_FPS] }
         : { heights: [720, 1080], fps: [30] };
     }
     const limit = this.limits().video_resolution;
@@ -2257,6 +2600,8 @@ export class Voice {
       await video.replaceTrack(newVideo, true);
       replaced = true;
       this.#direct()?.refreshSource();
+      // Konkord: the copy through Stoat too (nothing of the old window)
+      this.#backup()?.refresh();
       // direct copies get the new track first, then the old capture ends
       if (oldVideo !== newVideo) setTimeout(() => oldVideo.stop(), 1000);
       // the quality picked now (or the one already streaming)
@@ -2282,6 +2627,7 @@ export class Voice {
         if (audioPub?.audioTrack) {
           await audioPub.audioTrack.replaceTrack(newAudio, true);
           this.#direct()?.refreshSound();
+          this.#backup()?.refresh();
         } else {
           await room.localParticipant.publishTrack(newAudio, {
             source: Track.Source.ScreenShareAudio,
@@ -2542,6 +2888,17 @@ export class Voice {
     const room = this.room();
     if (!room) return;
 
+    // Konkord (one call): someone only on Stoat's app whose
+    // stream ended is no longer watched (that applies it all again)
+    const bridge = untrack(() => this.#bridge());
+    const there = untrack(() => bridge?.people() ?? []);
+    const ended = there.find(
+      (identity) =>
+        untrack(() => this.watching()).has(identity) &&
+        !bridge?.streams(identity),
+    );
+    if (ended) return this.#stoppedWatching(ended);
+
     const watching = untrack(() => this.watching());
     const direct = untrack(() => this.#direct());
     for (const participant of room.remoteParticipants.values()) {
@@ -2578,6 +2935,12 @@ export class Voice {
       }
     }
 
+    // Konkord (one call): people only on Stoat's app stream
+    // there, straight from Stoat's call
+    untrack(() => this.#backup())?.watchThere(
+      new Set(there.filter((identity) => watching.has(identity))),
+    );
+
     if (room.state === ConnectionState.Connected) {
       room.localParticipant
         .setAttributes({ [WATCHING_ATTRIBUTE]: [...watching].join(",") })
@@ -2593,6 +2956,16 @@ export class Voice {
   #applyCameras() {
     const room = this.room();
     if (!room) return;
+    // Konkord (one call): the cameras of people only on
+    // Stoat's app come from Stoat's call (stoatBridge.ts)
+    const bridge = untrack(() => this.#bridge());
+    bridge?.setSeen(
+      new Set(
+        untrack(() => bridge.people()).filter(
+          (identity) => !this.#settings.getCameraBlocked(identity),
+        ),
+      ),
+    );
     const cams = untrack(() => this.#directCam());
     const ours = untrack(() => this.provider()) === "konkord";
     for (const participant of room.remoteParticipants.values()) {
@@ -2668,7 +3041,11 @@ export class Voice {
    * Konkord: the sounds of the streams we watch, arriving directly
    */
   directSounds() {
-    return this.#direct()?.sounds() ?? [];
+    return [
+      ...(this.#direct()?.sounds() ?? []),
+      // Konkord: a stream's sound coming through Stoat (stoatBackup.ts)
+      ...(this.#backup()?.sounds() ?? []),
+    ];
   }
 
   /**
@@ -2676,7 +3053,11 @@ export class Voice {
    * (see directVoice.ts)
    */
   directVoices(): DirectVoiceTrack[] {
-    return this.#directVoice()?.voices() ?? [];
+    return [
+      ...(this.#directVoice()?.voices() ?? []),
+      // Konkord (one call): people only on Stoat's app
+      ...(this.#bridge()?.voices() ?? []),
+    ];
   }
 
   /** Konkord: whether this person's voice is heard directly right now */
@@ -2699,13 +3080,21 @@ export class Voice {
    * streamer (undefined while it comes through the server)
    */
   directStream(identity: string) {
-    return this.#direct()?.stream(identity);
+    // Konkord: or its copy through Stoat when no direct link (stoatBackup.ts)
+    return (
+      this.#direct()?.stream(identity) ??
+      this.#backup()?.streams().get(identity)
+    );
   }
 
   /**
    * Konkord: why a stream we watch has no direct picture (full, failed...)
    */
   directStatus(identity: string) {
+    // Konkord: through Stoat: said while it comes, nothing once on
+    const backup = this.#backup()?.status().get(identity);
+    if (backup === "on") return undefined;
+    if (backup === "asking") return "stoat" as const;
     return this.#direct()?.status(identity);
   }
 
@@ -2721,13 +3110,19 @@ export class Voice {
    */
   applyStreamLimit() {
     untrack(() => this.#direct())?.applyLimit();
+    // (a place may have opened for the copy someone waits for)
+    untrack(() => this.#backup())?.refresh();
   }
 
   /**
    * Konkord: someone's camera when it comes straight from them
    */
   directCamera(identity: string) {
-    return this.#directCam()?.stream(identity);
+    return (
+      this.#directCam()?.stream(identity) ??
+      // Konkord: someone only on Stoat's app, from Stoat's call
+      this.#bridge()?.cameras().get(identity)
+    );
   }
 
   /**
@@ -2900,6 +3295,10 @@ export class Voice {
 
       this.#direct()?.close();
       this.#setDirect();
+      this.#backup()?.close();
+      this.#setBackup();
+      this.#bridge()?.close();
+      this.#setBridge();
       this.#directCam()?.close();
       this.#setDirectCam();
       this.#directVoice()?.close();
@@ -3303,12 +3702,14 @@ export class Voice {
 
   /**
    * Konkord: the call fell back to Stoat's voice server on a server that uses
-   * ours, so whoever is on ours can't hear us (and the other way around)
+   * ours (everyone still hears us: the others' apps bridge it)
    */
   onFallback() {
     const channel = this.channel();
     return (
-      this.provider() === "stoat" && konkordVoice.enabled(channel?.serverId)
+      this.provider() === "stoat" &&
+      !!channel &&
+      konkordVoice.enabledFor(channel)
     );
   }
 
@@ -3320,7 +3721,7 @@ export class Voice {
     const channel = untrack(() => this.channel());
     if (!channel) return;
     await konkordVoice.retryNow();
-    if (!konkordVoice.active(channel.serverId)) {
+    if (!konkordVoice.activeFor(channel)) {
       throw new Error("Konkord voice is still unavailable");
     }
     await this.connect(channel);
@@ -3722,10 +4123,10 @@ export class Voice {
         // VIP only: 60 FPS and 1440p
         ...(konkordVoice.vip()
           ? {
-              low60: option("low60", 720, 60),
-              hd60: option("hd60", 1080, 60),
+              low60: option("low60", 720, HIGH_FPS),
+              hd60: option("hd60", 1080, HIGH_FPS),
               ultra30: option("ultra30", 1440, 30),
-              ultra: option("ultra", 1440, 60),
+              ultra: option("ultra", 1440, HIGH_FPS),
             }
           : {}),
         // Konkord: the low frame rate text mode last, not picked by mistake
@@ -3767,6 +4168,13 @@ export class Voice {
         this.openModal({ type: "error2", error: new Error(refused("screen")) });
         return;
       }
+      // Konkord: the upload is measured while the screen is picked, before
+      // the stream sends anything (kept an hour, uploadSpeed.ts)
+      if (this.provider() === "konkord")
+        // (not measured: no limit, rather than an old one from elsewhere)
+        void knownUpload(konkordVoice.url).then(
+          (bps) => (this.#uploadBps = bps),
+        );
       // Exit fullscreen before starting a screen share (screen picker cannot show in fullscreen)
       // Konkord: in the browser only. The desktop app's picker is a dialog
       // inside the element that is in full screen: the call stays as it is
@@ -3780,11 +4188,11 @@ export class Voice {
       const heldTo30 = this.provider() === "konkord" && streamDied60();
       if (heldTo30) {
         for (const name of Object.keys(qualities) as ScreenShareQualityName[])
-          if (QUALITY_FORMATS[name]?.fps === 60) delete qualities[name];
+          if (QUALITY_FORMATS[name]?.fps === HIGH_FPS) delete qualities[name];
       }
       /** A quality at 60 FPS taken out above: the same size at 30 FPS */
       const at30 = (name: ScreenShareQualityName) =>
-        heldTo30 && !qualities[name] && QUALITY_FORMATS[name]?.fps === 60
+        heldTo30 && !qualities[name] && QUALITY_FORMATS[name]?.fps === HIGH_FPS
           ? ((Object.keys(qualities) as ScreenShareQualityName[]).find(
               (other) =>
                 QUALITY_FORMATS[other]?.height ===
@@ -3814,14 +4222,13 @@ export class Voice {
 
       try {
         // Konkord: on our voice server the 5 FPS text mode is never the default
-        // (it was easy to save by mistake), 1080p 60 is
-        const saved = at30(this.#settings.screenShareQuality || "low");
+        // (it was easy to save by mistake), 1080p is. Every new stream starts
+        // at 30 FPS: 60 is picked for the stream
+        const saved = startsAt30(this.#settings.screenShareQuality || "low");
         const preferred: ScreenShareQualityName =
           this.provider() === "konkord" &&
           (saved === "text" || !qualities[saved])
-            ? konkordVoice.vip()
-              ? "hd60"
-              : "high"
+            ? "high"
             : saved;
         // Konkord: in a browser the quality is asked before the browser's own
         // screen picker. Asked after it (Stoat's order), the stream was
@@ -4143,13 +4550,26 @@ export class Voice {
     this.#streamDeathChecked = true;
     const death = takeStreamDeath(Date.now(), starting);
     if (!death) return;
-    const message = deathMessage(death, gpuName());
-    console.warn("[konkord] a stream took the app down last time:", message);
-    if (errorReportsOn())
-      konkordVoice.reportError({
-        kind: "error",
-        name: "StreamKilledApp",
-        message: cleanMessage(message),
+    const base = deathMessage(death, gpuName());
+    // Konkord: in the desktop app, what its log says ended it
+    const tail = (
+      window as { native?: { log?: { tail?: () => Promise<string> } } }
+    ).native?.log?.tail;
+    void (tail?.() ?? Promise.resolve(""))
+      .catch(() => "")
+      .then((log: string) => {
+        const cause = deathCause(String(log ?? ""), death);
+        const message = cause ? `${base}, ${cause}` : base;
+        console.warn(
+          "[konkord] a stream took the app down last time:",
+          message,
+        );
+        if (errorReportsOn())
+          konkordVoice.reportError({
+            kind: "error",
+            name: "StreamKilledApp",
+            message: cleanMessage(message),
+          });
       });
   }
 
@@ -4205,7 +4625,7 @@ export class Voice {
       now,
     );
     // 60 FPS held: streams start at 60 again on this computer
-    if (fps === 60 && now - this.#streamAliveSince > trust60After())
+    if (fps === HIGH_FPS && now - this.#streamAliveSince > trust60After())
       clearStreamDied60();
     // Konkord: held at 30 FPS after a freeze and 30 held: back to 60 by
     // itself (a second freeze at 60 and it stays at 30, see streamCrash.ts)
@@ -4217,7 +4637,7 @@ export class Voice {
     ) {
       this.#setStreamHeldTo30(false);
       if (streamRaisesBack())
-        void this.setStreamFormat({ height, fps: 60 }).catch(() => {});
+        void this.setStreamFormat({ height, fps: HIGH_FPS }).catch(() => {});
     }
   }
 
@@ -4352,6 +4772,7 @@ export function VoiceContext(props: { children: JSX.Element }) {
   // call on another device
   const snackbar = useSnackbar();
   const { t } = useLingui();
+  voice.isFriend = (id) => client()?.users.get(id)?.relationship === "Friend";
   voice.onRemoved = () =>
     snackbar.show({
       message: t`You left this call: your account joined a call on another device (or lost access to this one).`,
@@ -4493,14 +4914,64 @@ export function VoiceContext(props: { children: JSX.Element }) {
     );
   });
 
+  // Konkord: who starts a call in a DM or group conversation
+  // hears "chamando" for a few seconds, until someone else is in it
+  // (ringing.ts); once per call joined: never again when the app connects
+  // anew by itself (a lost link, a move to or from Stoat's server, a reload:
+  // each clears the call for a moment), only when the person
+  // comes back BACK_MS after leaving
+  let rang: { id: string; leftAt?: number } | undefined;
+  createEffect(() => {
+    const channel = voice.channel();
+    if (!channel) {
+      if (rang && rang.leftAt === undefined) rang.leftAt = Date.now();
+      return;
+    }
+    if (voice.state() !== "CONNECTED") return;
+    if (
+      rang?.id === channel.id &&
+      (rang.leftAt === undefined || Date.now() - rang.leftAt < BACK_MS)
+    ) {
+      rang.leftAt = undefined;
+      return;
+    }
+    rang = { id: channel.id };
+    if (!rings(channel)) return;
+    const me = untrack(() => client()?.user?.id);
+    const others = () =>
+      othersIn(
+        [
+          ...(voice.room()?.remoteParticipants.keys() ?? []),
+          ...channel.voiceParticipants.keys(),
+          ...(konkordVoice.room(channel.id)?.participants ?? []).map(
+            (p) => p.id,
+          ),
+        ],
+        me,
+        isPerson,
+      );
+    // (joining a call someone is already in: nobody to call)
+    if (untrack(others) > 0) return;
+    const calling = untrack(() =>
+      ring({
+        play: () => sound.playRing("out"),
+        stopWhen: () =>
+          voice.channel()?.id !== channel.id ||
+          voice.state() !== "CONNECTED" ||
+          others() > 0,
+      }),
+    );
+    onCleanup(calling.stop);
+  });
+
   // Konkord: a phone keeps the call going behind other apps (backgroundKeeper)
   createEffect(() => {
     if (!voice.room()) return;
     const keeper = untrack(() =>
       keepCallAlive({
         title: voice.channel()?.name
-          ? `Call: ${voice.channel()!.name}`
-          : "Call",
+          ? `Chamada: ${voice.channel()!.name}`
+          : "Chamada",
         muted: () => !voice.microphone(),
         onMute: () => void voice.toggleMute(),
         onHangUp: () => voice.disconnect(),
@@ -4769,12 +5240,15 @@ export function VoiceContext(props: { children: JSX.Element }) {
     <voiceContext.Provider value={voice}>
       <RoomContext.Provider value={voice.room}>
         <VoiceCallCardContext>{props.children}</VoiceCallCardContext>
-        <SessionRestore />
-        <AfkMove />
-        <StreamFitNotice />
-        <StreamPlanNotice />
-        <StreamEaseNotice />
-        <StreamCrashNotice />
+        <BannerStack>
+          <SessionRestore />
+          <AfkMove />
+          <StreamFitNotice />
+          <StreamWaitNotice />
+          <StreamPlanNotice />
+          <StreamEaseNotice />
+          <StreamCrashNotice />
+        </BannerStack>
         <ForceUpdate />
         <InRoom>
           <RoomAudioManager />

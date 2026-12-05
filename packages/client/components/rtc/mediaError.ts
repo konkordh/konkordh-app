@@ -121,10 +121,10 @@ function blockedMicrophone() {
   const system = systemOf();
   if (typeof window !== "undefined" && window.native) {
     if (system === "mac")
-      return "O macOS bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Libere em Ajustes do Sistema > Privacidade e Segurança > Microfone (ligue o Konkordh) e entre na call de novo.";
+      return "O macOS bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Libere em Ajustes do Sistema > Privacidade e Segurança > Microfone (ligue o Konkordh) e entre na chamada de novo.";
     if (system === "linux")
-      return "O sistema bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Confira nas configurações de som e de privacidade do sistema se o microfone está ligado e liberado para aplicativos, e entre na call de novo.";
-    return "O Windows bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Libere em Configurações do Windows > Privacidade e segurança > Microfone (ligue \"Permitir que aplicativos da área de trabalho acessem o microfone\") e entre na call de novo.";
+      return "O sistema bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Confira nas configurações de som e de privacidade do sistema se o microfone está ligado e liberado para aplicativos, e entre na chamada de novo.";
+    return "O Windows bloqueou o microfone para o Konkordh, e ninguém está te ouvindo. Libere em Configurações do Windows > Privacidade e segurança > Microfone (ligue \"Permitir que aplicativos da área de trabalho acessem o microfone\") e entre na chamada de novo.";
   }
   return `O navegador bloqueou o microfone, e ninguém está te ouvindo. Clique no ícone à esquerda do endereço do site (cadeado ou microfone riscado), escolha Permitir no microfone e recarregue a página. Se não aparecer, confira também ${
     system === "windows"

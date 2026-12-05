@@ -13,7 +13,7 @@ import { Motion, Presence } from "solid-motionone";
 
 import { autoUpdate, offset, shift } from "@floating-ui/dom";
 import { Trans, useLingui } from "@lingui/solid/macro";
-import { API } from "stoat.js";
+import { API } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import {
@@ -31,6 +31,8 @@ interface Props {
   anchor: Accessor<HTMLDivElement | undefined>;
   /** Konkord: opens above the user bar */
   placement?: "right-start" | "top-start";
+  /** Konkord: told when the menu opens and closes */
+  onToggle?: (open: boolean) => void;
 }
 
 const TruncatedStatusText = styled("div", {
@@ -78,8 +80,21 @@ export function UserMenu(props: Props) {
     close();
   }
 
-  onMount(() => document.addEventListener("pointerdown", onMouseDown));
-  onCleanup(() => document.removeEventListener("pointerdown", onMouseDown));
+  // Konkord: Esc closes it, as every other popup (it only did by chance, by
+  // way of the avatar's tooltip)
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape" && show()) close();
+  }
+
+  onMount(() => {
+    document.addEventListener("pointerdown", onMouseDown);
+    document.addEventListener("keydown", onKeyDown);
+  });
+  onCleanup(() => {
+    document.removeEventListener("pointerdown", onMouseDown);
+    document.removeEventListener("keydown", onKeyDown);
+  });
+  createEffect(on(show, (open) => props.onToggle?.(open), { defer: true }));
 
   createEffect(
     on(

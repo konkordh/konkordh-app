@@ -1,4 +1,4 @@
-import type { Channel, Client, Message } from "stoat.js";
+import type { Channel, Client, Message } from "@stoat/lib";
 
 /**
  * Konkord: keep "read" in step with what the person did, on every app they
@@ -23,6 +23,15 @@ import type { Channel, Client, Message } from "stoat.js";
  * Stoat (`markSentRead`), so each read costs one request, not one per open
  * app.
  */
+/**
+ * Stoat's server writes a message's mention (every message in a conversation
+ * or group, a mention elsewhere) 6-8 s after it arrives. A
+ * read before that doesn't clear it: the "1" came back on the next start, on
+ * the phone and on Stoat's app. So a channel read before this long is told
+ * again (once, after the mention is written).
+ */
+export const LATE_MENTION_MS = 12_000;
+
 export function keepReadMarks(client: Client) {
   /** each channel's last message before the one arriving now */
   const lastIds = new Map<string, string | undefined>();
@@ -35,9 +44,16 @@ export function keepReadMarks(client: Client) {
     const channel = message.channel;
     if (!channel) return;
     const previous = lastIds.get(channel.id);
+    // arrived after a newer one: the SDK just made it the last, put it back
+    if (previous && isNewer(previous, message.id)) {
+      moveLast(client, channel, previous);
+      return;
+    }
     lastIds.set(channel.id, message.id);
     if (message.authorId === client.user?.id)
       return markLocally(client, channel, message.id);
+    if (!channel.serverId || message.mentioned)
+      readAgainLater(channel, message.id);
 
     if (!isServerCall(channel, message)) return;
     const mark = client.channelUnreads.get(channel.id)?.lastMessageId;
@@ -45,7 +61,23 @@ export function keepReadMarks(client: Client) {
     if (previous && isNewer(previous, mark)) return;
     if (isNewer(message.id, mark)) void channel.ack(message.id);
   };
+  /** channels waiting to be told again, by id */
+  const again = new Map<string, ReturnType<typeof setTimeout>>();
+  const readAgainLater = (channel: Channel, messageId: string) => {
+    clearTimeout(again.get(channel.id));
+    again.set(
+      channel.id,
+      setTimeout(() => {
+        again.delete(channel.id);
+        const read = client.channelUnreads.get(channel.id)?.lastMessageId;
+        // still unread: the read that comes later clears it as usual
+        if (read && !isNewer(messageId, read)) void channel.ack(read, true);
+      }, LATE_MENTION_MS),
+    );
+  };
+
   const onReady = () => {
+    lastFromMentions(client);
     remember();
     void readOldCalls(client);
   };
@@ -57,6 +89,7 @@ export function keepReadMarks(client: Client) {
   client.on("messageCreate", onMessage);
   client.on("channelAcknowledged", onAck);
   return () => {
+    for (const timer of again.values()) clearTimeout(timer);
     client.off("ready", onReady);
     client.off("messageCreate", onMessage);
     client.off("channelAcknowledged", onAck);
@@ -76,6 +109,38 @@ export function isNewer(id: string, than: string | undefined) {
   return !than || id.localeCompare(than) > 0;
 }
 
+/**
+ * Two messages a fraction of a second apart: Stoat's server can keep the
+ * older as the channel's last message and the newer as a mention
+ * (Vanderti's conversation). Opening the channel reads up to its
+ * "last" message, the newer mention stays and its "1" comes back on every
+ * start, on every device. A mention is a message of that channel: the
+ * newest one is at least the last.
+ */
+function lastFromMentions(client: Client) {
+  for (const channel of client.channels?.values() ?? []) {
+    const unread = client.channelUnreads.get(channel.id);
+    const mentions = unread?.messageMentionIds;
+    if (!mentions?.size) continue;
+    const newest = [...mentions].sort().at(-1)!;
+    if (isNewer(newest, channel.lastMessageId))
+      moveLast(client, channel, newest);
+    // Every mention already read: tell
+    // Stoat again, the "2" otherwise stays on every start and device
+    const read = unread?.lastMessageId;
+    if (read && !isNewer(newest, read)) void channel.ack(read, true);
+  }
+}
+
+/** this app's idea of the channel's last message (Stoat isn't told) */
+function moveLast(client: Client, channel: Channel, messageId: string) {
+  client.channels.updateUnderlyingObject(
+    channel.id,
+    "lastMessageId",
+    messageId,
+  );
+}
+
 /** read up to `messageId` here, never moving the mark back */
 function markLocally(client: Client, channel: Channel, messageId: string) {
   const current = client.channelUnreads.get(channel.id)?.lastMessageId;
@@ -87,6 +152,30 @@ function markLocally(client: Client, channel: Channel, messageId: string) {
 /** "someone started a call" in a server's channel */
 export function isServerCall(channel: Channel, message: Message) {
   return !!channel.serverId && message.systemMessage?.type === "call_started";
+}
+
+/**
+ * A call notice by the same person in the same conversation rings once in
+ * this long: an app coming back after a reload or a drop, not someone
+ * calling again
+ */
+const CALL_AGAIN_MS = 30_000;
+const callRung = new Map<string, number>();
+
+/**
+ * Konkord: "X started a call" again soon after the last one,
+ * by the same person in the same conversation: their app came back into an
+ * empty call after a reload or a drop, not a new call
+ */
+export function isCallAgain(message: Message, now = Date.now()) {
+  const call = message.systemMessage;
+  if (call?.type !== "call_started") return false;
+  const key = `${message.channelId}:${(call as { byId?: string }).byId}`;
+  const last = callRung.get(key);
+  if (last !== undefined && now - last < CALL_AGAIN_MS) return true;
+  // (only one that rang counts: calling over and over still rings)
+  callRung.set(key, now);
+  return false;
 }
 
 /** Unread voice channels looked at when the app starts, at most */

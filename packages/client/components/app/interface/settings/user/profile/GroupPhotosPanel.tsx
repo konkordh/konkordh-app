@@ -2,7 +2,7 @@ import { For, Show, createSignal, onCleanup } from "solid-js";
 
 import { css } from "styled-system/css";
 
-import type { Server } from "stoat.js";
+import type { Server } from "@stoat/lib";
 
 import { useClient } from "@revolt/client";
 import { useInstance } from "@revolt/instance";

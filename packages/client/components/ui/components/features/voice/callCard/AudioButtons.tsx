@@ -263,7 +263,7 @@ function CameraMenu() {
           when={voice.room() && voice.provider() !== "konkord"}
           fallback="Vai até onde a sua câmera chega. 2K gasta mais internet para você e para quem assiste."
         >
-          Nesta call o servidor do Stoat aceita até{" "}
+          Nesta chamada o servidor do Stoat aceita até{" "}
           {cameraWithin(voice.stoatCameraLimit()).height}p.
         </Show>
       </EngineNote>

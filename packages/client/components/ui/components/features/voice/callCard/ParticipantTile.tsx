@@ -334,7 +334,7 @@ export function ParticipantTile(props: TileProps) {
               tooltip: {
                 placement: "top",
                 content:
-                  "Câmera ligada. Ao clicar, a câmera desta pessoa passa a abrir sozinha nas próximas calls.",
+                  "Câmera ligada. Ao clicar, a câmera desta pessoa passa a abrir sozinha nas próximas chamadas.",
               },
             }}
           >
@@ -584,6 +584,9 @@ const WAITING_TEXT = {
   failed:
     "A rede não deixou conectar direto com quem transmite. Tentando de novo…",
   off: "Quem transmite desligou a conexão direta.",
+  // Konkord: on its way through Stoat's voice server (rtc/stoatBackup.ts)
+  stoat:
+    "A ligação direta não fechou: a live vem pelo servidor do Stoat, em instantes…",
 };
 
 const CAMERA_WAITING_TEXT = {
@@ -591,6 +594,7 @@ const CAMERA_WAITING_TEXT = {
   full: "Muita gente com a câmera: tentando de novo…",
   failed: "A rede não deixou conectar a câmera direto. Tentando de novo…",
   off: "Câmera indisponível.",
+  stoat: "Conectando a câmera…",
 };
 
 /**
@@ -608,7 +612,7 @@ export function placeText(place: number) {
  * Konkord: in place of a stream that hasn't arrived directly yet
  */
 function DirectWaiting(props: {
-  status?: "connecting" | "full" | "failed" | "off";
+  status?: "connecting" | "full" | "failed" | "off" | "stoat";
   camera?: boolean;
   /** Konkord: our place in the streamer's line (1: next) */
   place?: number;

@@ -1,6 +1,6 @@
 import { type Accessor, createContext, createMemo, useContext } from "solid-js";
 
-import { ServerMember, User } from "stoat.js";
+import { ServerMember, User } from "@stoat/lib";
 
 import { useClient } from "@revolt/client";
 import { useSmartParams } from "@revolt/routing";
@@ -21,11 +21,6 @@ interface UserInformation {
    * Avatar or server profile avatar
    */
   avatar?: string;
-
-  /**
-   * Konkord: the same photo standing still
-   */
-  stillAvatar?: string;
 
   /**
    * Role colour
@@ -54,9 +49,6 @@ export function userInformation(user?: User, member?: ServerMember) {
     username: member?.nickname ?? user?.displayName ?? "Unknown User",
     // Konkord: a group's photo the file server can't give: the profile's
     avatar: firstWorking(member?.animatedAvatarURL, user?.animatedAvatarURL),
-    // Konkord: the same photo standing still (an animated one plays only
-    // where it is the focus: the call, a hovered member)
-    stillAvatar: firstWorking(member?.avatarURL, user?.avatarURL),
     colour: member?.roleColour,
     user,
     member,

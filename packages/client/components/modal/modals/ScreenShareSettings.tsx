@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/solid/macro";
 import { createFormControl, createFormGroup } from "solid-forms";
 
 import { useState } from "@revolt/state";
-import { ScreenShareQualityName } from "@revolt/state/stores/Voice";
+import { ScreenShareQualityName, startsAt30 } from "@revolt/state/stores/Voice";
 import { Column, Dialog, DialogProps, Form2 } from "@revolt/ui";
 import { VideoTrack } from "solid-livekit-components";
 
@@ -20,7 +20,7 @@ export function ScreenShareSettingsModal(
 
   const group = createFormGroup({
     qualityName: createFormControl<ScreenShareQualityName>(
-      props.defaultQuality ?? (voice.screenShareQuality || "low"),
+      props.defaultQuality ?? startsAt30(voice.screenShareQuality || "low"),
       { required: true },
     ),
     audio: createFormControl(props.audio && voice.screenShareAudio, {

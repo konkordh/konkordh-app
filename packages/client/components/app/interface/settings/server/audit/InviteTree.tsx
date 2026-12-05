@@ -1,6 +1,6 @@
 import { For, Match, Show, Switch, createMemo, createResource } from "solid-js";
 
-import { Server } from "stoat.js";
+import { Server } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { useClient } from "@revolt/client";

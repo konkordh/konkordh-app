@@ -426,7 +426,6 @@ const Content = styled("div", {
       true: {
         marginTop: "1.5rem",
         marginInline: "1.5rem",
-        flex: 1,
       },
     },
   },

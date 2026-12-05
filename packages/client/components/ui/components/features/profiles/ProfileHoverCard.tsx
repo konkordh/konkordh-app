@@ -1,7 +1,14 @@
-import { Show, createEffect, createSignal, onCleanup } from "solid-js";
+import {
+  Show,
+  Suspense,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onMount,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 
-import type { ServerMember, User } from "stoat.js";
+import type { ServerMember, User } from "@stoat/lib";
 import { css } from "styled-system/css";
 
 import { floatingElements } from "../../../directives/floating";
@@ -18,6 +25,12 @@ export const PERSON_AVATAR = 36;
 
 /** Konkord: the mouse stopped this long on a person: load the profile */
 const HOVER_INTENT_MS = 150;
+/**
+ * Konkord: the mouse stayed this long on another person: the card opened by
+ * a click on someone else closes. Not at once: the way from a row to its
+ * card's buttons crosses the people listed below
+ */
+const CLICKED_CARD_STAY_MS = 300;
 /** Konkord: the card's width, the click card's (its height follows what it
  * shows, measured once drawn) */
 export const CARD_WIDTH = 340;
@@ -78,10 +91,15 @@ export function useProfileHover(props: {
   const [loadedFor, setLoadedFor] = createSignal<string>();
   const [place, setPlace] = createSignal<CardPlace>();
   let intent: ReturnType<typeof setTimeout> | undefined;
-  onCleanup(() => clearTimeout(intent));
+  let closeClicked: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => {
+    clearTimeout(intent);
+    clearTimeout(closeClicked);
+  });
 
   const close = () => {
     clearTimeout(intent);
+    clearTimeout(closeClicked);
     setHover(false);
   };
   createEffect(() => {
@@ -111,11 +129,15 @@ export function useProfileHover(props: {
     );
     setHover(true);
     // Konkord: the mouse on another person: the card opened
-    // by a click on someone else closes (it stayed beside the new one)
-    for (const open of floatingElements()) {
-      const clicked = open.show()?.userCard;
-      if (clicked && clicked.user.id !== user.id) open.hide();
-    }
+    // by a click on someone else closes (it stayed beside the new one); only
+    // if the mouse stays on them (CLICKED_CARD_STAY_MS)
+    clearTimeout(closeClicked);
+    closeClicked = setTimeout(() => {
+      for (const open of floatingElements()) {
+        const clicked = open.show()?.userCard;
+        if (clicked && clicked.user.id !== user.id) open.hide();
+      }
+    }, CLICKED_CARD_STAY_MS);
     if (loadedFor() === user.id) return;
     clearTimeout(intent);
     intent = setTimeout(() => {
@@ -149,15 +171,45 @@ function ProfileHoverCard(props: {
   /** moved up when it would end below the window (its height measured) */
   const [top, setTop] = createSignal(props.place.top);
   let card: HTMLDivElement | undefined;
+  /** Konkord (a member low on the list, the card's frame
+   * went under the taskbar): kept inside the window as painted, its frame
+   * reaching past the card included, and measured again as it grows (the
+   * profile and its frame come after it opens) */
+  const fit = () => {
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    if (!box.height) return;
+    // (while it opens it is drawn a little smaller)
+    const scale = box.height / (card.offsetHeight || box.height);
+    let above = 0;
+    let below = 0;
+    for (const layer of card.querySelectorAll("[data-cosmetic-still]")) {
+      const r = layer.getBoundingClientRect();
+      if (!r.height) continue;
+      above = Math.max(above, (box.top - r.top) / scale);
+      below = Math.max(below, (r.bottom - box.bottom) / scale);
+    }
+    setTop(
+      Math.max(
+        8 + above,
+        Math.min(
+          props.place.top,
+          window.innerHeight - card.offsetHeight - below - 8,
+        ),
+      ),
+    );
+  };
   const frame = requestAnimationFrame(() => {
-    const height = card?.getBoundingClientRect().height ?? 0;
-    if (height)
-      setTop(
-        Math.max(8, Math.min(props.place.top, window.innerHeight - height - 8)),
-      );
+    fit();
     setShown(true);
   });
-  onCleanup(() => cancelAnimationFrame(frame));
+  const resized =
+    typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(fit);
+  onMount(() => card && resized?.observe(card));
+  onCleanup(() => {
+    cancelAnimationFrame(frame);
+    resized?.disconnect();
+  });
   return (
     <div
       ref={card}
@@ -172,7 +224,12 @@ function ProfileHoverCard(props: {
           props.place.side === "right" ? "left center" : "right center",
       }}
     >
-      <UserCardContent user={props.user} member={props.member} preview />
+      {/* Konkord: what the card
+          waits for is waited for here; without this, the page around the
+          member list (the nearest wait) was swapped for its spinner */}
+      <Suspense>
+        <UserCardContent user={props.user} member={props.member} preview />
+      </Suspense>
     </div>
   );
 }

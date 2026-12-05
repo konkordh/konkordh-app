@@ -10,6 +10,7 @@ import { CameraAskOptions } from "./CameraAskOptions";
 import { MicCompare } from "./MicCompare";
 
 import { NetworkTestOptions } from "./NetworkTestOptions";
+import { PeopleAudioOptions } from "./PeopleAudioOptions";
 import { PushToTalkOptions } from "./PushToTalkOptions";
 import { ScreenShareOptions } from "./ScreenShareOptions";
 import { VoiceChannelOptions } from "./VoiceChannelOptions";
@@ -36,6 +37,8 @@ export function VoiceSettings() {
       <PushToTalkOptions />
       {/* Konkord */}
       <CallSoundsOptions />
+      {/* Konkord: who you silenced or changed the volume of */}
+      <PeopleAudioOptions />
       <Show when={isDoubleClickJoinAvailable(device)}>
         <VoiceChannelOptions />
       </Show>

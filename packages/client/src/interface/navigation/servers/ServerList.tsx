@@ -1,8 +1,17 @@
-import { Accessor, For, JSX, Match, Show, Switch, createMemo } from "solid-js";
+import {
+  Accessor,
+  For,
+  JSX,
+  Match,
+  Show,
+  Switch,
+  createMemo,
+  createSignal,
+} from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import { Channel, Server, User } from "stoat.js";
+import { Channel, Server, User } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -14,7 +23,15 @@ import { KeybindAction, createKeybind } from "@revolt/keybinds";
 import { useModals } from "@revolt/modal";
 import { useNavigate } from "@revolt/routing";
 import { ResolvedEntry, useState } from "@revolt/state";
-import { Avatar, Column, Symbol, Text, Time, Unreads } from "@revolt/ui";
+import {
+  Avatar,
+  Column,
+  Symbol,
+  Text,
+  Time,
+  Unreads,
+  UserStatus,
+} from "@revolt/ui";
 import { VoiceStatus } from "@revolt/ui/components/design/VoiceStatus";
 import { useServerCalls } from "@revolt/ui/components/features/voice/serverCalls";
 import { Tooltip } from "@revolt/ui/components/floating";
@@ -24,6 +41,7 @@ import { discoverFramed, discoverHref } from "../../discoverLink";
 
 import { peopleVoiceStatus } from "./peopleVoiceStatus";
 import { RailEntry, createRailDrag } from "./railDrag";
+import { UserMenu } from "./UserMenu";
 
 interface Props {
   /**
@@ -154,6 +172,10 @@ export const ServerList = (props: Props) => {
     return client().users.filter((user) => user.relationship === "Incoming")
       .length;
   });
+
+  // Konkord: the account's picture opens the status menu
+  const [menuButton, setMenuButton] = createSignal<HTMLDivElement>();
+  const [menuOpen, setMenuOpen] = createSignal(false);
 
   let rail!: HTMLDivElement;
 
@@ -316,6 +338,32 @@ export const ServerList = (props: Props) => {
             }
           />
         </a>
+        {/* Konkord: the account's own picture under the home
+            button, as on Stoat; a click opens the status menu */}
+        {/* (its name hides while the menu is open: it covered the menu) */}
+        <div
+          use:floating={{
+            tooltip: menuOpen()
+              ? undefined
+              : { placement: "right", content: props.user.displayName },
+          }}
+        >
+          <div
+            ref={setMenuButton}
+            class={entryContainer()}
+            aria-label={props.user.displayName}
+            role="button"
+          >
+            <Avatar
+              size={42}
+              src={props.user.avatarURL}
+              holepunch="bottom-right"
+              overlay={<UserStatus.Graphic status={props.user.presence} />}
+              interactive
+            />
+          </div>
+        </div>
+        <UserMenu anchor={menuButton} onToggle={setMenuOpen} />
         <For each={props.unreadConversations.slice(0, 9)}>
           {(conversation) => (
             <Tooltip placement="right" content={conversation.displayName}>

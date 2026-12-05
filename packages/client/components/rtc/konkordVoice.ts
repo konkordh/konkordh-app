@@ -1,5 +1,5 @@
 import { Accessor, createEffect, createSignal, onCleanup } from "solid-js";
-import type { Channel } from "stoat.js";
+import type { Channel } from "@stoat/lib";
 
 import { CONFIGURATION } from "@revolt/common";
 import {
@@ -39,7 +39,6 @@ import {
   reportAllowed,
   usageReportsOn,
 } from "./errorReports";
-import { setRelay } from "./relay";
 
 /**
  * Konkord: our own voice infrastructure for allowlisted Stoat servers.
@@ -195,6 +194,19 @@ export type RoomInfo = {
 // Konkord: 5 s so someone who dropped leaves the preview quickly (the gateway
 // shares a 3 s cache between clients)
 const ROOMS_POLL_MS = 5_000;
+/** the most channels the gateway looks at in one /rooms (server.mjs) */
+const MAX_ROOM_CHANNELS = 50;
+
+/** the rooms of the channels `keep` says yes to */
+function only(rooms: Record<string, RoomInfo>, keep: (id: string) => boolean) {
+  return Object.fromEntries(Object.entries(rooms).filter(([id]) => keep(id)));
+}
+/**
+ * The same error report (name and text) leaves once in this long: a loop
+ * reporting on every turn got its address blocked
+ */
+const SAME_REPORT_MS = 10 * 60_000;
+const reportedAt = new Map<string, number>();
 /**
  * Konkord: the gateway holds a /rooms request from an app that is up to date
  * until who is in call changes, for up to 25 s (ROOMS_WAIT_MS there); past
@@ -236,6 +248,8 @@ const MOVE_MAX_WAIT_MS = 10_000;
  */
 const TOKEN_TRIES = 3;
 const TOKEN_MAX_WAIT_MS = 5_000;
+/** Konkord: pause before asking again after a 502 that told no wait */
+const TOKEN_HICCUP_WAIT_MS = 1_500;
 const REQUEST_TIMEOUT_MS = 5000;
 
 /** Konkord: see answersNow */
@@ -277,19 +291,12 @@ export class UpdateRequiredError extends Error {}
 class KonkordVoiceGateway {
   readonly url = gatewayUrl(CONFIGURATION.KONKORD_VOICE_URL);
 
-  /** Konkord: the calls of every group come to our server, not only a list */
-  allServers: Accessor<boolean>;
-  #setAllServers: (value: boolean) => void;
-
   /** Konkord: too old for this server, see ForceUpdate */
   updateRequired: Accessor<"site" | "desktop" | undefined>;
   #setUpdateRequired: (value: "site" | "desktop" | undefined) => void;
 
   status: Accessor<GatewayStatus>;
   #setStatus: (status: GatewayStatus) => void;
-
-  servers: Accessor<ReadonlySet<string>>;
-  #setServers: (servers: ReadonlySet<string>) => void;
 
   #healthyChecks = 0;
   #everOnline = false;
@@ -314,6 +321,21 @@ class KonkordVoiceGateway {
   rooms: Accessor<Record<string, RoomInfo>>;
   #setRooms: (rooms: Record<string, RoomInfo>) => void;
   #watchedRooms = new Map<string, number>();
+  /**
+   * Konkord: our conversations
+   * (DMs, group conversations) whose calls are watched so a call starting
+   * there rings at once (IncomingCall.tsx), asked even with the app out of
+   * sight; `calls` has each answer about them
+   */
+  #callRooms: string[] = [];
+  calls: Accessor<{
+    channels: string[];
+    rooms: Record<string, RoomInfo>;
+  }>;
+  #setCalls: (calls: {
+    channels: string[];
+    rooms: Record<string, RoomInfo>;
+  }) => void;
   #roomsSoon?: ReturnType<typeof setTimeout>;
   /** The /rooms request on its way, held by the gateway until something changes */
   #roomsRequest?: AbortController;
@@ -356,9 +378,6 @@ class KonkordVoiceGateway {
   #setVip: (vip: boolean) => void;
 
   constructor() {
-    const [allServers, setAllServers] = createSignal(false);
-    this.allServers = allServers;
-    this.#setAllServers = setAllServers;
     const [updateRequired, setUpdateRequired] = createSignal<
       "site" | "desktop" | undefined
     >();
@@ -379,10 +398,6 @@ class KonkordVoiceGateway {
     this.status = status;
     this.#setStatus = setStatus;
 
-    const [servers, setServers] = createSignal<ReadonlySet<string>>(new Set());
-    this.servers = servers;
-    this.#setServers = setServers;
-
     const [cooling, setCooling] = createSignal(false);
     this.cooling = cooling;
     this.#setCooling = setCooling;
@@ -394,6 +409,12 @@ class KonkordVoiceGateway {
     const [rooms, setRooms] = createSignal<Record<string, RoomInfo>>({});
     this.rooms = rooms;
     this.#setRooms = setRooms;
+    const [calls, setCalls] = createSignal<{
+      channels: string[];
+      rooms: Record<string, RoomInfo>;
+    }>({ channels: [], rooms: {} });
+    this.calls = calls;
+    this.#setCalls = setCalls;
     const [previews, setPictures] = createSignal<
       Record<string, Record<string, string>>
     >({});
@@ -437,8 +458,6 @@ class KonkordVoiceGateway {
 
       const body = (await response.json()) as {
         online?: unknown;
-        servers?: unknown;
-        allServers?: unknown;
         minBuild?: unknown;
         minDesktop?: unknown;
       };
@@ -448,14 +467,6 @@ class KonkordVoiceGateway {
 
       // Konkord: too old for this server, see ForceUpdate
       this.#setUpdateRequired(appOutdated(body));
-
-      // Konkord: every group's calls come to our server
-      this.#setAllServers(body.allServers === true);
-      if (Array.isArray(body.servers)) {
-        this.#setServers(
-          new Set(body.servers.filter((id) => typeof id === "string")),
-        );
-      }
 
       if (body.online !== true) {
         this.markOffline();
@@ -786,6 +797,13 @@ class KonkordVoiceGateway {
       return;
     const token = this.#session();
     if (!this.url || !token) return;
+    // (a stream's health is counted every time: how often each kind shows)
+    if (!/^Stream(Health|Stuck)$/.test(String(details.name))) {
+      const same = `${String(details.name)}|${String(details.message)}`;
+      const last = reportedAt.get(same);
+      if (last !== undefined && Date.now() - last < SAME_REPORT_MS) return;
+      reportedAt.set(same, Date.now());
+    }
     const sent = JSON.stringify({
       ...details,
       app: desktopVersion() ?? "web",
@@ -870,6 +888,10 @@ class KonkordVoiceGateway {
       const worn = wornFrom(body?.cosmetics?.[user]);
       if (worn) result[user] = worn;
     }
+    // Konkord: who is VIP now, for the star after the name
+    const vip = new Set(Array.isArray(body?.vip) ? body.vip : []);
+    for (const user of users)
+      if (vip.has(user)) result[user] = { ...result[user], vip: true };
     return result;
   }
 
@@ -995,6 +1017,48 @@ class KonkordVoiceGateway {
     if (!response.ok)
       throw new Error(body?.error ?? `sounds ${response.status}`);
     return body.sound as SavedSound;
+  }
+
+  /**
+   * Konkord: the call games this account keeps on our server (game id ->
+   * the game as the app wrote it). `user`: the account meant (the server
+   * refuses if the session is of another)
+   */
+  async listGames(user: string): Promise<Record<string, string>> {
+    const games = (await this.#games("list", { user })).games;
+    if (typeof games !== "object" || games === null)
+      throw new Error("games: no list");
+    return Object.fromEntries(
+      Object.entries(games).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    );
+  }
+
+  /** Konkord: keep a call game on our server */
+  async saveGame(user: string, id: string, game: string) {
+    await this.#games("save", { user, id, game });
+  }
+
+  /** Konkord: forget call games on our server (ended, or taken out of them) */
+  async removeGames(user: string, ids: string[]) {
+    await this.#games("remove", { user, ids });
+  }
+
+  async #games(path: string, body: object) {
+    const token = this.#session();
+    if (!this.url || !token) throw new Error("not signed in");
+    const response = await fetch(`${this.url}/games/${path}`, {
+      method: "POST",
+      redirect: "error",
+      headers: { "Content-Type": "application/json", "X-Session-Token": token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`games ${response.status}`);
+    return (await response.json().catch(() => ({}))) as {
+      games?: Record<string, unknown>;
+    };
   }
 
   /**
@@ -1185,6 +1249,10 @@ class KonkordVoiceGateway {
    * Keep a call preview up to date while something shows it; returns a release function
    */
   watchRoom(channelId: string) {
+    // (a conversation already asked about for its ring (#callRooms) makes
+    // the same question: the gateway would hold it with no change and the
+    // screen wait up to 25 s for that call)
+    if (!this.#watchedRooms.has(channelId)) this.#roomsKnown = "";
     this.#watchedRooms.set(
       channelId,
       (this.#watchedRooms.get(channelId) ?? 0) + 1,
@@ -1430,6 +1498,20 @@ class KonkordVoiceGateway {
   }
 
   /**
+   * Konkord: the conversations whose calls ring when they
+   * start (see #callRooms); the same ones again change nothing
+   */
+  watchCalls(channelIds: string[]) {
+    const same =
+      channelIds.length === this.#callRooms.length &&
+      channelIds.every((id) => this.#callRooms.includes(id));
+    if (same) return;
+    this.#callRooms = [...channelIds];
+    clearTimeout(this.#roomsSoon);
+    this.#roomsSoon = setTimeout(() => void this.pollRooms(), 300);
+  }
+
+  /**
    * Fetch call previews again soon (after joining or leaving a call)
    */
   refreshRooms() {
@@ -1493,72 +1575,6 @@ class KonkordVoiceGateway {
    */
   serverSaysVip(vip: boolean) {
     this.#setVip(vip);
-  }
-
-  /**
-   * Konkord: who is in one channel's call on our voice server, asked now
-   * (the previews above may be seconds old, or not kept for this channel)
-   * @returns The call, undefined when there is none, null when it couldn't
-   * be asked
-   */
-  async roomNow(channelId: string): Promise<RoomInfo | undefined | null> {
-    const token = this.#session();
-    if (!this.url || !token) return null;
-    try {
-      const response = await fetch(`${this.url}/rooms`, {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Session-Token": token,
-        },
-        // no `known`: answered at once
-        body: JSON.stringify({ channels: [channelId] }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
-      if (!response.ok) return null;
-      const body = (await response.json()) as {
-        rooms?: Record<string, RoomInfo>;
-      };
-      return body.rooms?.[channelId];
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * Konkord: a group was just created in this app: its calls run on our
-   * voice server from now on (a group created in Stoat's app stays on
-   * Stoat's, see our voice server). Tries a few times.
-   * @returns whether it is a Konkord group now
-   */
-  async registerGroup(serverId: string, tries = 3): Promise<boolean> {
-    for (let attempt = 0; attempt < tries; attempt++) {
-      if (attempt) await new Promise((r) => setTimeout(r, 1000 * attempt));
-      const token = this.#session();
-      if (!this.url || !token) return false;
-      try {
-        const response = await fetch(`${this.url}/groups`, {
-          method: "POST",
-          redirect: "error",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Session-Token": token,
-          },
-          body: JSON.stringify({ server: serverId }),
-          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-        });
-        if (response.ok) {
-          this.#setServers(new Set([...this.servers(), serverId]));
-          return true;
-        }
-        // refused (not the owner, not new, too many): trying again won't help
-        if (response.status === 403 || response.status === 400) return false;
-      } catch {
-        // the network: try again
-      }
-    }
-    return false;
   }
 
   /**
@@ -1685,9 +1701,13 @@ class KonkordVoiceGateway {
    */
   private async pollRooms(restart = true) {
     const token = this.#session();
-    if (!this.url || !token || document.hidden) return;
-
-    const channels = [...this.#watchedRooms.keys()];
+    if (!this.url || !token) return;
+    // (out of sight only the conversations' calls, which ring: the rest is
+    // what the screen shows)
+    const shown = !document.hidden;
+    const watched = shown ? [...this.#watchedRooms.keys()] : [];
+    const calls = this.#callRooms.filter((id) => !watched.includes(id));
+    const channels = [...watched, ...calls].slice(0, MAX_ROOM_CHANNELS);
     if (!channels.length) return;
 
     if (this.#roomsRequest) {
@@ -1727,9 +1747,20 @@ class KonkordVoiceGateway {
         held?: boolean;
       };
       if (this.#roomsRequest !== request) return;
-      this.#setRooms(
-        keepUnchanged(this.rooms(), this.#withoutLeft(body.rooms ?? {})),
-      );
+      const answer = body.rooms ?? {};
+      if (shown)
+        this.#setRooms(
+          keepUnchanged(
+            this.rooms(),
+            this.#withoutLeft(only(answer, (id) => watched.includes(id))),
+          ),
+        );
+      const asked = channels.filter((id) => this.#callRooms.includes(id));
+      if (asked.length)
+        this.#setCalls({
+          channels: asked,
+          rooms: only(answer, (id) => asked.includes(id)),
+        });
       this.#roomsKnown = body.state ?? "";
       this.#checkPreviewStreams();
       // something new, or the gateway held us: straight to the next one.
@@ -1761,13 +1792,31 @@ class KonkordVoiceGateway {
   }
 
   /**
-   * Whether the given Stoat server is set up to use Konkord voice
+   * Whether the given Stoat server's calls use Konkord voice (every
+   * group's, wherever it was created: one call with Stoat's app, see
+   * stoatBridge.ts)
    */
   enabled(serverId?: string) {
+    return !!this.url && !!serverId;
+  }
+
+  /**
+   * Konkord: whether this channel's calls are ours. A call between people
+   * (a DM, a group conversation) is, like a Konkord group's
+   */
+  enabledFor(channel?: { type?: string; serverId?: string }) {
+    if (!channel) return false;
+    return channel.type === "DirectMessage" || channel.type === "Group"
+      ? !!this.url
+      : this.enabled(channel.serverId);
+  }
+
+  /**
+   * Whether this channel's calls currently run on Konkord voice
+   */
+  activeFor(channel?: { type?: string; serverId?: string }) {
     return (
-      !!this.url &&
-      !!serverId &&
-      (this.allServers() || this.servers().has(serverId))
+      this.enabledFor(channel) && this.status() === "online" && !this.cooling()
     );
   }
 
@@ -1787,6 +1836,8 @@ class KonkordVoiceGateway {
     channelId: string,
     [header, sessionToken]: [string, string],
     renew = false,
+    /** Konkord: false once this entry is no longer wanted (another call) */
+    stillWanted: () => boolean = () => true,
   ): Promise<{ url: string; token: string }> {
     if (header !== "X-Session-Token" || !sessionToken) {
       throw new Error("Konkord voice requires a user session");
@@ -1825,11 +1876,22 @@ class KonkordVoiceGateway {
             | { retryAfter?: unknown }
             | undefined
         )?.retryAfter;
-      if (typeof wait !== "number" || wait < 0 || wait > TOKEN_MAX_WAIT_MS)
-        break;
-      await new Promise((done) => setTimeout(done, wait + 150));
+      // Konkord: Stoat slow or failing for a moment (no wait told): asked
+      // once more after a short pause before the call goes to Stoat's voice
+      // server
+      const pause =
+        wait === undefined && attempt === 1
+          ? TOKEN_HICCUP_WAIT_MS
+          : typeof wait === "number" && wait >= 0 && wait <= TOKEN_MAX_WAIT_MS
+            ? wait + 150
+            : undefined;
+      if (pause === undefined) break;
+      await new Promise((done) => setTimeout(done, pause));
       // (the account changed meanwhile: not asked for the other one)
       if (this.#session() !== sessionToken) break;
+      // (another call picked meanwhile: an entry asked now would take the
+      // person out of that one, our server leaves the other calls)
+      if (!stillWanted()) throw new Error("Entry no longer wanted");
       response = await ask();
     }
 
@@ -1867,16 +1929,10 @@ class KonkordVoiceGateway {
       throw new Error(`Konkord voice gateway returned ${response.status}`);
     }
 
-    const body = (await response.json()) as {
-      url?: unknown;
-      token?: unknown;
-      relay?: unknown;
-    };
+    const body = (await response.json()) as { url?: unknown; token?: unknown };
     if (typeof body.url !== "string" || typeof body.token !== "string") {
       throw new Error("Konkord voice gateway returned an invalid response");
     }
-    // Konkord: our relay, for streams whose direct link fails (relay.ts)
-    setRelay(body.relay);
 
     return { url: body.url, token: body.token };
   }
@@ -1971,13 +2027,13 @@ export class AgeRequiredError extends Error {
 export function useKonkordRoom(channel: () => Channel) {
   createEffect(() => {
     const target = channel();
-    if (!konkordVoice.enabled(target.serverId)) return;
+    if (!konkordVoice.enabledFor(target)) return;
     onCleanup(konkordVoice.watchRoom(target.id));
   });
 
   return () => {
     const target = channel();
-    return konkordVoice.enabled(target.serverId)
+    return konkordVoice.enabledFor(target)
       ? konkordVoice.room(target.id)
       : undefined;
   };
@@ -1997,7 +2053,7 @@ export function useStreamPictures(
 ) {
   createEffect(() => {
     const target = channel();
-    if (!konkordVoice.enabled(target.serverId)) return;
+    if (!konkordVoice.enabledFor(target)) return;
     onCleanup(konkordVoice.watchPictures(target.id, streamer?.()));
   });
 

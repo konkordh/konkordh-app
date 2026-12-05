@@ -10,6 +10,9 @@
 //   window <hwnd>   -> {"pid":1234,"name":"chrome"}
 //   label <pid> <name> -> {"labelled":1}   (the name Windows' volume mixer
 //                      shows for that process' audio sessions)
+//   merge <pid> <app pid> <name> -> {"merged":1,"labelled":0,"volume":0.5,"muted":false}
+//                      (the capture joins the app's entry in the mixer;
+//                      volume = its session volume on the default device)
 //   quit
 using System;
 using System.Collections.Generic;
@@ -40,6 +43,17 @@ namespace Konkord
     interface IMMDevice
     {
         [PreserveSig] int Activate(ref Guid iid, int clsCtx, IntPtr activationParams, [MarshalAs(UnmanagedType.IUnknown)] out object instance);
+        [PreserveSig] int OpenPropertyStore(int access, out IntPtr store);
+        [PreserveSig] int GetId([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    }
+
+    [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ISimpleAudioVolume
+    {
+        [PreserveSig] int SetMasterVolume(float level, ref Guid context);
+        [PreserveSig] int GetMasterVolume(out float level);
+        [PreserveSig] int SetMute(bool mute, ref Guid context);
+        [PreserveSig] int GetMute(out bool mute);
     }
 
     [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -67,7 +81,7 @@ namespace Konkord
         [PreserveSig] int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string path);
         [PreserveSig] int SetIconPath(IntPtr a, IntPtr b);
         [PreserveSig] int GetGroupingParam(out Guid param);
-        [PreserveSig] int SetGroupingParam(IntPtr a, IntPtr b);
+        [PreserveSig] int SetGroupingParam(ref Guid param, ref Guid context);
         [PreserveSig] int RegisterAudioSessionNotification(IntPtr a);
         [PreserveSig] int UnregisterAudioSessionNotification(IntPtr a);
         // IAudioSessionControl2
@@ -283,6 +297,129 @@ namespace Konkord
             return "{\"labelled\":" + labelled + "}";
         }
 
+        // Konkord: the capture's
+        // audio sessions join the group of the app's own session on the same
+        // device (Windows' volume mixer shows one entry per group, measured on
+        // its classic mixer), taking its name and volume; with no session of
+        // the app there yet, or the app muted, they keep a name of their own
+        // and are never muted (a muted session captures silence). The mixer's slider
+        // then moves both, and the capture's session volume scales what is
+        // captured (measured: 0.2 gave a fifth of the sound): the answer tells
+        // that volume on the default device, for the capture to undo it (the
+        // stream's sound doesn't follow the mixer)
+        // the group the captures go to while the app is muted
+        static Guid splitGroup = Guid.NewGuid();
+
+        static string Merge(uint worker, uint appPid, string label)
+        {
+            int merged = 0, labelled = 0;
+            float volume = 1;
+            bool muted = false, found = false, onDefault = false;
+            var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorComObject();
+            string defaultId = null;
+            IMMDevice defaultDevice;
+            if (enumerator.GetDefaultAudioEndpoint(eRender, 0, out defaultDevice) == 0) defaultDevice.GetId(out defaultId);
+            IMMDeviceCollection devices;
+            if (enumerator.EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, out devices) != 0) return "{\"error\":\"no devices\"}";
+            int deviceCount;
+            devices.GetCount(out deviceCount);
+            var managerIid = typeof(IAudioSessionManager2).GUID;
+            Dictionary<uint, uint> parents = null;
+            var ours = new Dictionary<uint, bool>();
+            for (int d = 0; d < deviceCount; d++)
+            {
+                IMMDevice device;
+                if (devices.Item(d, out device) != 0) continue;
+                string deviceId;
+                device.GetId(out deviceId);
+                object managerObject;
+                if (device.Activate(ref managerIid, CLSCTX_ALL, IntPtr.Zero, out managerObject) != 0) continue;
+                IAudioSessionEnumerator sessions;
+                if (((IAudioSessionManager2)managerObject).GetSessionEnumerator(out sessions) != 0) continue;
+                int count;
+                sessions.GetCount(out count);
+                var captures = new List<IAudioSessionControl2>();
+                IAudioSessionControl2 app = null;
+                for (int i = 0; i < count; i++)
+                {
+                    IAudioSessionControl2 session;
+                    if (sessions.GetSession(i, out session) != 0) continue;
+                    uint pid;
+                    if (session.GetProcessId(out pid) != 0 || pid == 0) continue;
+                    if (pid == worker) { captures.Add(session); continue; }
+                    if (app != null) continue;
+                    bool mine;
+                    if (!ours.TryGetValue(pid, out mine))
+                    {
+                        // (only the app's own processes: its audio service is
+                        // a child of it; a browser it opened is further down)
+                        if (parents == null) parents = ParentMap();
+                        uint parent;
+                        mine = pid == appPid || (parents.TryGetValue(pid, out parent) && parent == appPid);
+                        ours[pid] = mine;
+                    }
+                    if (mine) app = session;
+                }
+                var context = Guid.Empty;
+                bool appMuted = false;
+                if (app != null) ((ISimpleAudioVolume)app).GetMute(out appMuted);
+                foreach (var capture in captures)
+                {
+                    Guid current;
+                    capture.GetGroupingParam(out current);
+                    if (app != null && !appMuted)
+                    {
+                        Guid group;
+                        app.GetGroupingParam(out group);
+                        if (current != group)
+                        {
+                            string name;
+                            if (app.GetDisplayName(out name) != 0 || name == null) name = "";
+                            capture.SetDisplayName(name, ref context);
+                            var from = (ISimpleAudioVolume)app;
+                            var to = (ISimpleAudioVolume)capture;
+                            float level;
+                            if (from.GetMasterVolume(out level) == 0) to.SetMasterVolume(level, ref context);
+                            capture.SetGroupingParam(ref group, ref context);
+                        }
+                        // (never muted, also in the group: a mixer that shows
+                        // each session, as Windows 11's, could mute it alone)
+                        ((ISimpleAudioVolume)capture).SetMute(false, ref context);
+                        merged++;
+                    }
+                    else
+                    {
+                        if (app != null)
+                        {
+                            Guid group;
+                            app.GetGroupingParam(out group);
+                            // (one group of its own for all the captures: one entry)
+                            if (current == group) capture.SetGroupingParam(ref splitGroup, ref context);
+                        }
+                        ((ISimpleAudioVolume)capture).SetMute(false, ref context);
+                        if (capture.SetDisplayName(label, ref context) == 0) labelled++;
+                    }
+                    bool isDefault = deviceId == defaultId;
+                    if (!onDefault && (isDefault || !found))
+                    {
+                        var own = (ISimpleAudioVolume)capture;
+                        float level;
+                        bool mute;
+                        if (own.GetMasterVolume(out level) == 0 && own.GetMute(out mute) == 0)
+                        {
+                            volume = level;
+                            muted = mute;
+                            found = true;
+                            onDefault = isDefault;
+                        }
+                    }
+                }
+            }
+            return "{\"merged\":" + merged + ",\"labelled\":" + labelled +
+                (found ? ",\"volume\":" + volume.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) : "") +
+                ",\"muted\":" + (muted ? "true" : "false") + "}";
+        }
+
         [STAThread]
         static int Main()
         {
@@ -314,6 +451,15 @@ namespace Konkord
                         var name = rest.Substring(space + 1).Trim();
                         if (name.Length == 0 || name.Length > 64) throw new ArgumentException("name");
                         Console.WriteLine(Label(uint.Parse(rest.Substring(0, space)), name));
+                    }
+                    else if (line.StartsWith("merge "))
+                    {
+                        // merge <capture pid> <app pid> <name while not merged>
+                        var parts = line.Substring(6).Trim().Split(new[] { ' ' }, 3);
+                        if (parts.Length < 3) throw new ArgumentException("merge <pid> <app pid> <name>");
+                        var name = parts[2].Trim();
+                        if (name.Length == 0 || name.Length > 64) throw new ArgumentException("name");
+                        Console.WriteLine(Merge(uint.Parse(parts[0]), uint.Parse(parts[1]), name));
                     }
                     else if (line == "quit")
                     {

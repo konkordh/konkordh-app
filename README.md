@@ -10,7 +10,6 @@ original software requires.
 - `patches`: fixes applied to two upstream libraries.
 - Submodules, unchanged upstream libraries:
   - `packages/solid-livekit-components`: https://github.com/revoltchat/solid-livekit-components at `a67176da7f0580ea9fdad22e58a963668f047fca`
-  - `packages/stoat.js`: https://github.com/stoatchat/javascript-client-sdk at `869f60b5e3daf484e7bd4266f401f63bb761c54d`
 
 Original work by the Stoat/Revolt contributors. Konkordh is an independent
 project, not affiliated with Stoat. Names and logos: see [TRADEMARKS.md](TRADEMARKS.md).
@@ -20,9 +19,9 @@ project, not affiliated with Stoat. Names and logos: see [TRADEMARKS.md](TRADEMA
 Needs Node.js and pnpm ([mise](https://mise.jdx.dev) installs the versions in `.mise/config.toml`).
 
 ```bash
-git submodule update --init packages/stoat.js packages/solid-livekit-components
+git submodule update --init packages/solid-livekit-components
 pnpm install --frozen-lockfile
-mise build:deps      # builds stoat.js, applies patches/solid-livekit-components.patch
+mise build:deps      # applies patches/solid-livekit-components.patch
 (cd packages/client && node scripts/copyAssets.mjs)
 cp packages/client/.env.example packages/client/.env
 mise dev             # development server; `mise build` for a production build

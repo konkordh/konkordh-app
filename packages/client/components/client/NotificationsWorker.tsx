@@ -10,19 +10,22 @@ import {
   TextSystemMessage,
   UserModeratedSystemMessage,
   UserSystemMessage,
-} from "stoat.js";
+} from "@stoat/lib";
 
 import {
   androidNotifyOnTap,
   androidNotifyPermission,
+  androidNotifyQuiet,
   androidNotifyShow,
   hasAndroidNotify,
 } from "@revolt/common/lib/androidNotify";
 import { useNavigate, useSmartParams } from "@revolt/routing";
+import { rings } from "@revolt/rtc/ringing";
 import { useState } from "@revolt/state";
 
 import { useClient, useNotifications, useSound } from ".";
-import { isServerCall } from "./readMarks";
+import { quietList } from "./androidQuiet";
+import { isCallAgain, isServerCall } from "./readMarks";
 
 /**
  * Process and display desktop notifications
@@ -53,6 +56,7 @@ export function NotificationsWorker() {
     // Konkord: someone entering a call in a group isn't a
     // message: no sound, no notification (the channel shows who is there)
     if (message.channel && isServerCall(message.channel, message)) return;
+    if (isCallAgain(message)) return;
 
     // Ignore blocked users
     if (message.author?.relationship === "Blocked") return;
@@ -206,13 +210,26 @@ export function NotificationsWorker() {
     // Konkord: the
     // sound plays whether or not desktop notifications are on (it only played
     // with them allowed and granted); its own switch is in Settings → Sounds
-    sound.playSound("message");
+    // (a call in a DM or group conversation rings instead,
+    // src/interface/IncomingCall.tsx)
+    if (
+      !(
+        message.systemMessage?.type === "call_started" && rings(message.channel)
+      )
+    )
+      sound.playSound("message");
 
     // Konkord Android app: no web Notification in the WebView, use the native plugin
     // (tag = path, so the tap opens the channel)
     if (hasAndroidNotify()) {
       if (state.settings.desktopNotificationsState === "allowed")
-        void androidNotifyShow(title!, body ?? "", message.path);
+        void androidNotifyShow(
+          title!,
+          body ?? "",
+          message.path,
+          "messages",
+          icon,
+        );
       return;
     }
 
@@ -289,11 +306,31 @@ export function NotificationsWorker() {
 
   createEffect(() => {
     if (!client().ready()) return;
+    // Konkord: the desktop app, where
+    // Windows never asks, has them on from the start, also opened straight
+    // into the tray (they waited for a first click on the page); quiet with
+    // Do not disturb or a muted channel
+    if (window.native && state.settings.desktopNotificationsState !== "allowed")
+      state.settings.setValue("notifications:desktop", "allowed");
     if (hasAndroidNotify()) void androidAsk();
     else document.addEventListener("click", tryRequest);
   });
 
   onCleanup(() => document.removeEventListener("click", tryRequest));
+
+  // Konkord Android app: the mutes and "busy", for the
+  // notifications that come with the app closed (Stoat's server sends every
+  // conversation's), a moment after they change
+  createEffect(() => {
+    if (!hasAndroidNotify() || !client().ready()) return;
+    const quiet = quietList(
+      client().channels.toList(),
+      state.notifications,
+      client().user?.status?.presence === "Busy",
+    );
+    const timer = setTimeout(() => void androidNotifyQuiet(quiet), 1000);
+    onCleanup(() => clearTimeout(timer));
+  });
 
   return null;
 }

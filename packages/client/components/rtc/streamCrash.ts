@@ -126,7 +126,8 @@ export function takeStreamDeath(
     if (!starting && now - mark.at < STILL_RUNNING_MS) return undefined;
     storage?.removeItem(ALIVE_KEY);
     const lived = Math.max(0, mark.at - mark.started);
-    if (mark.fps === 60 && lived < NOT_A_FREEZE_MS) {
+    // (60 before 30/11, 50 since: anything above 30)
+    if ((mark.fps ?? 0) > 30 && lived < NOT_A_FREEZE_MS) {
       const died: Died60 = {
         at: now,
         lived,
@@ -140,10 +141,7 @@ export function takeStreamDeath(
   }
 }
 
-function readDied60(
-  storage = store(),
-  now = Date.now(),
-): Died60 | undefined {
+function readDied60(storage = store(), now = Date.now()): Died60 | undefined {
   try {
     const raw = storage?.getItem(DIED_KEY);
     if (!raw) return undefined;
@@ -211,6 +209,33 @@ export function deathMessage(death: StreamDeath, gpu?: string) {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+/**
+ * Konkord: what the desktop app's log (main.log, lines
+ * "<ISO time> <version> <what>") says happened after the stream's last sign
+ * of life. undefined without a log (the browser) or with nothing to tell
+ * @param log The end of the app's log
+ * @param death The stream that died
+ */
+export function deathCause(log: string, death: StreamDeath) {
+  const after = death.at - 5_000;
+  let started = false;
+  for (const raw of log.split("\n")) {
+    const match = /^(\S+) \S+ (.*)$/.exec(raw.trim());
+    const at = match ? Date.parse(match[1]) : NaN;
+    if (!match || !(at >= after)) continue;
+    const what = match[2];
+    const gone = /^page gone: (\S+)/.exec(what);
+    if (gone) return `cause page ${gone[1]}`;
+    if (/^page silent for/.test(what)) return "cause page frozen";
+    if (/^windows is ending the session/.test(what))
+      return "cause windows shutting down";
+    if (/^(window closed|app quitting)/.test(what)) return "cause app closed";
+    if (/^app started/.test(what)) started = true;
+  }
+  // the next start with no goodbye before it: killed or the PC lost power
+  return started ? "cause stopped without closing" : undefined;
 }
 
 /** The graphics card's name as the browser tells it, shortened */

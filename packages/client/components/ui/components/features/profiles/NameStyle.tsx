@@ -102,6 +102,11 @@ const CALM =
   "[data-cosmetic-host]:hover .kn-paused{--kn-e:initial}" +
   ":root[data-cosmetics-hover] :is(.kn-ns,.kn-nsx,.kn-nsl){--kn-e:kn-0}" +
   ":root[data-cosmetics-hover] [data-cosmetic-host]:hover :is(.kn-ns,.kn-nsx,.kn-nsl){--kn-e:initial}" +
+  // (the preview is at the top, the styles
+  // below; by the scroll up its few turns were over) the name being chosen
+  // plays on, and comes in, also in the light mode
+  "[data-name-preview] :is(.kn-ns,.kn-nsx,.kn-nsl){--kn-n:infinite}" +
+  ":root[data-cosmetics-hover] [data-name-preview] :is(.kn-ns,.kn-nsx,.kn-nsl){--kn-e:initial}" +
   "@media (prefers-reduced-motion:reduce){.kn-ns,.kn-nsx,.kn-nsx:after,.kn-nsl,.kn-nsl:after,.kn-nsl span{animation:none!important}}";
 
 /**

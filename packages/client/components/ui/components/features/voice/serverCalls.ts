@@ -1,6 +1,6 @@
 import { createEffect, createMemo, onCleanup } from "solid-js";
 
-import type { Channel, Client, Server } from "stoat.js";
+import type { Channel, Client, Server } from "@stoat/lib";
 
 import { konkordVoice } from "@revolt/rtc";
 import { isPerson } from "@revolt/rtc/robots";

@@ -8,7 +8,7 @@ import {
   onMount,
 } from "solid-js";
 
-import { Server } from "stoat.js";
+import { Server } from "@stoat/lib";
 import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 import { decodeTime } from "ulid";

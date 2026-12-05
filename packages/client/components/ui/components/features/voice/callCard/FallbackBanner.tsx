@@ -8,8 +8,9 @@ import { Button } from "@revolt/ui/components/design";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
 /**
- * Konkord: shown while our call fell back to Stoat's voice server. People on
- * Konkord+ are in a separate call and can't hear us, so say it and offer a retry.
+ * Konkord: shown while our call fell back to Stoat's voice server. Everyone
+ * still hears us (the others' apps bridge Stoat's call, stoatBridge.ts), but
+ * streams and cameras are lighter there: say it and offer a retry.
  */
 export function FallbackBanner() {
   const voice = useVoice();
@@ -34,7 +35,7 @@ export function FallbackBanner() {
     <Banner>
       <Symbol size={20}>call_split</Symbol>
       <Text>
-        {t`You are on Stoat's voice server. Whoever is on Konkordh+ is in a separate call and can't hear you.`}
+        {t`You are on Stoat's voice server (ours didn't answer). You still hear everyone and they hear you.`}
         <Show when={failed()}>
           {" "}
           <strong>{t`Konkordh+ is still unavailable.`}</strong>

@@ -13,7 +13,7 @@ import {
 } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
-import { Message as MessageInterface } from "stoat.js";
+import { Message as MessageInterface } from "@stoat/lib";
 import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 import { decodeTime } from "ulid";
@@ -189,6 +189,9 @@ export function Message(props: Props) {
                   : cosmeticsOf(props.message.authorId)?.namestyle?.style
               }
               nameStylePlays={isHovering()}
+              vipOf={
+                props.message.masquerade ? undefined : props.message.authorId
+              }
               owner={
                 !props.message.masquerade &&
                 !!props.message.authorId &&

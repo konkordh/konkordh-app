@@ -4,9 +4,8 @@ type Status = "none" | "voice" | "video" | "screenshare";
 
 /**
  * Konkord: Stoat's own "someone is in a call here" for a server, with our
- * robot left out. It sits in Stoat's call while ours has people and stays a
- * few minutes after ours empties: Stoat then
- * says there is a call where nobody is
+ * robot left out (it sat in Stoat's calls until Stoat said there was
+ * a call where nobody was)
  */
 export function peopleVoiceStatus(
   channels: Iterable<{

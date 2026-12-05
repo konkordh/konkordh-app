@@ -159,7 +159,7 @@ const updateSW = registerSW({
   // notice, and only if it is older than the published one
   onNeedReload: offerUpdate,
   onOfflineReady() {
-    console.info("Ready to work offline =)");
+    console.info("Stoat is ready to work offline :3");
     // toast to users
   },
   onRegistered(r) {

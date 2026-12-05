@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-export {}; //Prevents type error
+import { pushBody } from "./pushText";
 
 declare let self: ServiceWorkerGlobalScope;
 
@@ -13,13 +13,14 @@ interface StoatPushNotification {
   author?: string;
   body: string;
   icon?: string;
+  image?: string;
   channel?: ChannelPartial;
   url?: string;
 }
 
 const scope = new URL(self.registration.scope),
   root = scope.origin,
-  userId = scope.search.slice(2);
+  userId = scope.pathname.slice(scope.pathname.lastIndexOf("@") + 1, -1);
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
@@ -36,7 +37,7 @@ self.addEventListener("push", (event) => {
   notif.title ||= notif.channel
     ? notif.channel.channel_type === "DirectMessage"
       ? notif.author || "Konkordh"
-      : `${notif.author} in ${notif.channel.name}`
+      : `${notif.author} em ${notif.channel.name}`
     : "Konkordh";
 
   //Redirect instance URL
@@ -46,7 +47,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(notif.title, {
       icon: notif.icon,
-      body: notif.body,
+      // Konkord: Stoat's English texts in Portuguese
+      body: pushBody(notif.body, notif.author, notif.image),
       data: notif.url,
     }),
   );

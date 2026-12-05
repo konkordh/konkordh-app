@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
 
-import { type Channel, type Client, VoiceParticipant } from "stoat.js";
+import { type Channel, type Client, VoiceParticipant } from "@stoat/lib";
 
 import { konkordVoice } from "./konkordVoice";
 

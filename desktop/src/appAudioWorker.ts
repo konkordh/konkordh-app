@@ -7,9 +7,17 @@
  * mode "include": the process tree of pid · "exclude": everything except the
  * tree of pid. Replies: "ready" once (whether the addon loaded), "error" when
  * a capture can't start, "ended" when the page let go of a port.
+ * { type: "gain", value } (Konkord): every capture is scaled by it,
+ * undoing the volume of the app's entry in Windows' volume mixer
  */
+import { applyGain } from "./native/captureGain";
+
 type Capture = {
-  start(pid: number, includeTree: boolean, callback: (chunk: Buffer) => void): void;
+  start(
+    pid: number,
+    includeTree: boolean,
+    callback: (chunk: Buffer) => void,
+  ): void;
   stop(): void;
 };
 type Addon = { LoopbackCapture: new () => Capture };
@@ -21,6 +29,9 @@ type Start = {
   pid: number;
 };
 type Stop = { type: "stop"; id: string };
+type Gain = { type: "gain"; value: number };
+
+let gain = 1;
 
 let addon: Addon | undefined;
 let loadError = "";
@@ -30,7 +41,11 @@ try {
 } catch (err) {
   loadError = String(err);
 }
-process.parentPort.postMessage({ type: "ready", ok: !!addon, message: loadError });
+process.parentPort.postMessage({
+  type: "ready",
+  ok: !!addon,
+  message: loadError,
+});
 
 const captures = new Map<
   string,
@@ -50,7 +65,17 @@ function stop(id: string) {
 }
 
 process.parentPort.on("message", (event) => {
-  const message = event.data as Start | Stop;
+  const message = event.data as Start | Stop | Gain;
+  if (message?.type === "gain") {
+    if (
+      typeof message.value === "number" &&
+      Number.isFinite(message.value) &&
+      message.value >= 1 &&
+      message.value <= 20
+    )
+      gain = message.value;
+    return;
+  }
   if (message?.type === "stop") {
     stop(message.id);
     return;
@@ -73,11 +98,21 @@ process.parentPort.on("message", (event) => {
 
   port.start();
   const capture = new addon.LoopbackCapture();
+  // the gain on the last chunk of this capture (applyGain moves from it)
+  let applied = 1;
   const send = (chunk: Buffer) => {
     // copy into its own buffer (the addon may reuse its memory)
-    port.postMessage(
-      chunk.buffer.slice(chunk.byteOffset, chunk.byteOffset + chunk.byteLength),
+    const copy = chunk.buffer.slice(
+      chunk.byteOffset,
+      chunk.byteOffset + chunk.byteLength,
     );
+    if (gain !== 1 || applied !== 1)
+      applied = applyGain(
+        new Int16Array(copy, 0, copy.byteLength >> 1),
+        gain,
+        applied,
+      );
+    port.postMessage(copy);
   };
 
   try {

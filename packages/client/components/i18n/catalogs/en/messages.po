@@ -189,6 +189,11 @@ msgstr "{0} pinned a message"
 msgid "{0} renamed the channel"
 msgstr "{0} renamed the channel"
 
+#. placeholder {0}: props.user.displayName
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "{0} sent you a friend request. Accept it to talk."
+msgstr "{0} sent you a friend request. Accept it to talk."
+
 #. placeholder {0}: (message.systemMessage as MessagePinnedSystemMessage).by?.username
 #: components/client/NotificationsWorker.tsx
 msgid "{0} unpinned a message"
@@ -461,8 +466,8 @@ msgstr "24 hours"
 #~ msgstr "7 days"
 
 #: components/rtc/ForceUpdate.tsx
-msgid "A new version of Konkordh is ready."
-msgstr "A new version of Konkordh is ready."
+#~ msgid "A new version of Konkordh is ready."
+#~ msgstr "A new version of Konkordh is ready."
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Able to access channels on this server"
@@ -491,6 +496,14 @@ msgstr "Accept"
 #: src/interface/Friends.tsx
 msgid "Accept friend request"
 msgstr "Accept friend request"
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "Accept request"
+msgstr "Accept request"
+
+#: components/ui/components/features/profiles/ProfileJoined.tsx
+msgid "Account created"
+msgstr "Account created"
 
 #: components/auth/src/flows/FlowDelete.tsx
 msgid "Account has been queued for deletion!"
@@ -646,8 +659,12 @@ msgid "Already have an account?"
 msgstr "Already have an account?"
 
 #: components/markdown/plugins/customEmoji.tsx
-msgid "Alt+Click to yoink"
-msgstr "Alt+Click to yoink"
+msgid "Alt+Click to favourite"
+msgstr "Alt+Click to favourite"
+
+#: components/markdown/plugins/customEmoji.tsx
+#~ msgid "Alt+Click to yoink"
+#~ msgstr "Alt+Click to yoink"
 
 #: components/ui/components/design/LoadingScreen.tsx
 msgid "Alt+F4 closes Konkordh, the X keeps it in the tray."
@@ -674,6 +691,10 @@ msgstr "An error occurred."
 #: components/i18n/errors.tsx
 msgid "An internal error occurred. ({0})"
 msgstr "An internal error occurred. ({0})"
+
+#: src/Interface.tsx
+#~ msgid "An update was downloaded and is ready to install."
+#~ msgstr "An update was downloaded and is ready to install."
 
 #: components/ui/components/features/voice/games/CallGamesView.tsx
 msgid "and"
@@ -857,6 +878,10 @@ msgstr "Bans"
 msgid "Basic"
 msgstr "Basic"
 
+#: src/interface/channels/ChannelHeader.tsx
+msgid "Bigger call"
+msgstr "Bigger call"
+
 #: components/ui/components/features/profiles/ProfileBio.tsx
 msgid "Bio"
 msgstr "Bio"
@@ -906,7 +931,6 @@ msgstr "Browser Echo Cancellation"
 #~ msgid "Bug Tracker"
 #~ msgstr "Bug Tracker"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
@@ -916,6 +940,14 @@ msgstr "Busy"
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Buttons and highlights"
 msgstr "Buttons and highlights"
+
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Buy"
+msgstr "Buy"
+
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Buy the pack"
+msgstr "Buy the pack"
 
 #: components/app/interface/settings/user/Vip.tsx
 msgid "Buying is not available for this account. Talk to us in the Konkordh group."
@@ -954,6 +986,10 @@ msgstr "Call active for {0} h {1} min"
 #: components/ui/components/features/voice/callCard/VoiceCallCardPreview.tsx
 msgid "Call active for {minutes} min"
 msgstr "Call active for {minutes} min"
+
+#: components/app/interface/settings/user/notifications/Sounds.tsx
+msgid "Calling someone"
+msgstr "Calling someone"
 
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
 msgid "Can't find the perfect GIF? Head to Gifbox and upload your own for everyone to use."
@@ -1013,6 +1049,15 @@ msgstr "Cancel friend request"
 msgid "Cancel message"
 msgstr "Cancel message"
 
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "Cancel request"
+msgstr "Cancel request"
+
+#. placeholder {0}: name()
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "Cancel the request to {0}"
+msgstr "Cancel the request to {0}"
+
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Cancel your discover request and remove it from the review queue"
 msgstr "Cancel your discover request and remove it from the review queue"
@@ -1051,8 +1096,8 @@ msgstr "Change bot username"
 
 #. placeholder {0}: props.member.server!.name
 #: components/modal/modals/ServerIdentity.tsx
-msgid "Change identity on {0}"
-msgstr "Change identity on {0}"
+#~ msgid "Change identity on {0}"
+#~ msgstr "Change identity on {0}"
 
 #: components/modal/modals/EditEmail.tsx
 msgid "Change login email"
@@ -1237,6 +1282,10 @@ msgstr "Click to show full description"
 msgid "Click to show spoiler"
 msgstr "Click to show spoiler"
 
+#: components/app/interface/settings/user/_AccountCard.tsx
+msgid "Click to update to the latest version"
+msgstr "Click to update to the latest version"
+
 #: components/ui/components/design/LoadingScreen.tsx
 msgid "Click Watch on someone's stream to see it, the eye shows who is watching."
 msgstr "Click Watch on someone's stream to see it, the eye shows who is watching."
@@ -1245,6 +1294,7 @@ msgstr "Click Watch on someone's stream to see it, the eye shows who is watching
 msgid "Client Settings"
 msgstr "Client Settings"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
 #: components/modal/modals/AddFriend.tsx
 #: components/modal/modals/AddMembersToGroup.tsx
 #: components/modal/modals/Changelog.tsx
@@ -1273,6 +1323,7 @@ msgstr "Client Settings"
 #: components/modal/modals/UserProfileMutualFriends.tsx
 #: components/modal/modals/UserProfileMutualGroups.tsx
 #: components/modal/modals/UserProfileRoles.tsx
+#: src/interface/channels/text/TextChannel.tsx
 #: src/interface/home/Activity.tsx
 msgid "Close"
 msgstr "Close"
@@ -1790,6 +1841,10 @@ msgstr "Decline"
 msgid "Declined"
 msgstr "Declined"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Decoration"
+msgstr "Decoration"
+
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 #: components/app/menus/shared/NotificationContextMenu.tsx
 #: components/ui/components/design/ColourPicker.tsx
@@ -2167,6 +2222,10 @@ msgstr "Edit your identity"
 msgid "Edited"
 msgstr "Edited"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Effect"
+msgstr "Effect"
+
 #: components/modal/modals/PolicyChange.tsx
 msgid "Effective <0/> (<1/>)"
 msgstr "Effective <0/> (<1/>)"
@@ -2387,7 +2446,6 @@ msgstr "Favourite GIF"
 msgid "Favourites"
 msgstr "Favourites"
 
-#: components/app/interface/settings/user/Feedback.tsx
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Feedback"
 msgstr "Feedback"
@@ -2417,7 +2475,6 @@ msgstr "Flag mode (for touch screens)"
 msgid "Flag mode on: taps place flags"
 msgstr "Flag mode on: taps place flags"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/Friends.tsx
@@ -2465,6 +2522,10 @@ msgstr "For 8 hours"
 msgid "Forgot password?"
 msgstr "Forgot password?"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Frame"
+msgstr "Frame"
+
 #: components/ui/components/features/voice/games/CallGamesView.tsx
 #~ msgid "Free"
 #~ msgstr "Free"
@@ -2492,6 +2553,10 @@ msgstr "Frequently Used"
 #: src/interface/home/Blocks.tsx
 msgid "Friend"
 msgstr "Friend"
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "Friend request sent. You can talk once it's accepted."
+msgstr "Friend request sent. You can talk once it's accepted."
 
 #: src/interface/Friends.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
@@ -2696,7 +2761,7 @@ msgstr "Group Name"
 msgid "Groups"
 msgstr "Groups"
 
-#: components/app/interface/settings/UserSettings.tsx
+#: components/app/interface/settings/user/AboutKonkordh.tsx
 msgid "Guidelines"
 msgstr "Guidelines"
 
@@ -2794,7 +2859,6 @@ msgstr "I've read and reviewed the changes."
 msgid "ID copied to clipboard"
 msgstr "ID copied to clipboard"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/Friends.tsx
@@ -2849,6 +2913,10 @@ msgstr "Input device"
 #: components/app/interface/settings/user/voice/VoiceInputOptions.tsx
 msgid "Input Volume"
 msgstr "Input Volume"
+
+#: src/Interface.tsx
+#~ msgid "Install update"
+#~ msgstr "Install update"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Instead of closing, Stoat will hide in your tray."
@@ -3531,6 +3599,10 @@ msgstr "New to the server"
 msgid "New unreads"
 msgstr "New unreads"
 
+#: components/rtc/ForceUpdate.tsx
+msgid "New version ready."
+msgstr "New version ready."
+
 #. placeholder {0}: nextIn()
 #: components/ui/components/features/voice/games/CallGamesView.tsx
 msgid "Next match in {0} s"
@@ -3660,7 +3732,6 @@ msgstr "Official Communication"
 msgid "Official Server"
 msgstr "Official Server"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/Friends.tsx
@@ -3705,7 +3776,6 @@ msgstr "One of the first 1000 users!"
 msgid "Ongoing Maintenance"
 msgstr "Ongoing Maintenance"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/Friends.tsx
@@ -3756,8 +3826,8 @@ msgstr "Only trying it on: the {0} pack will be sold in the shop for {1}."
 
 #. placeholder {0}: p.name
 #: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying on the {0} pack. Click each piece to put it on: what you wear when the shop opens stays yours."
-msgstr "Only trying on the {0} pack. Click each piece to put it on: what you wear when the shop opens stays yours."
+#~ msgid "Only trying on the {0} pack. Click each piece to put it on: what you wear when the shop opens stays yours."
+#~ msgstr "Only trying on the {0} pack. Click each piece to put it on: what you wear when the shop opens stays yours."
 
 #: components/app/interface/settings/user/Vip.tsx
 msgid "Only whoever streams needs VIP: friends watch for free."
@@ -3966,6 +4036,10 @@ msgstr "Pix or card · {0} a month"
 msgid "Pix, card or boleto · {0} a month"
 msgstr "Pix, card or boleto · {0} a month"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "Plate"
+msgstr "Plate"
+
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Platform"
 msgstr "Platform"
@@ -4077,6 +4151,10 @@ msgstr "Poor connection"
 msgid "Press a key or an extra mouse button… (Esc cancels)"
 msgstr "Press a key or an extra mouse button… (Esc cancels)"
 
+#: src/interface/androidBackHandler.ts
+msgid "Press back again to leave"
+msgstr "Press back again to leave"
+
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 msgid "Preview"
 msgstr "Preview"
@@ -4085,7 +4163,7 @@ msgstr "Preview"
 msgid "PREVIOUS CHANNELS"
 msgstr "PREVIOUS CHANNELS"
 
-#: components/app/interface/settings/UserSettings.tsx
+#: components/app/interface/settings/user/AboutKonkordh.tsx
 msgid "Privacy"
 msgstr "Privacy"
 
@@ -4204,16 +4282,16 @@ msgid "Reason: {0} Contact support for more information."
 msgstr "Reason: {0} Contact support for more information."
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
-msgid "Receive notifications while the app is open and in the background."
-msgstr "Receive notifications while the app is open and in the background."
+msgid "Receive notifications on this phone while the app is open or in the background."
+msgstr "Receive notifications on this phone while the app is open or in the background."
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Receive notifications on this phone, even with the app closed."
 msgstr "Receive notifications on this phone, even with the app closed."
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
-msgid "Receive notifications on this phone while the app is open or in the background."
-msgstr "Receive notifications on this phone while the app is open or in the background."
+msgid "Receive notifications while the app is open and in the background."
+msgstr "Receive notifications while the app is open and in the background."
 
 #: components/app/interface/settings/user/notifications/Notifications.tsx
 msgid "Receive notifications while the tab is open."
@@ -4516,6 +4594,7 @@ msgstr "Rounded"
 #: components/app/interface/settings/channel/webhooks/ViewWebhook.tsx
 #: components/app/interface/settings/server/Overview.tsx
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
+#: components/app/interface/settings/user/Cosmetics.tsx
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 #: components/modal/modals/CustomStatus.tsx
 #: components/modal/modals/EditServerFolder.tsx
@@ -4612,6 +4691,10 @@ msgstr "Search messages..."
 msgid "Search Results"
 msgstr "Search Results"
 
+#: components/app/interface/settings/user/Cosmetics.tsx
+msgid "See the preview"
+msgstr "See the preview"
+
 #: components/app/interface/settings/user/Feedback.tsx
 #~ msgid "See what we're currently working on."
 #~ msgstr "See what we're currently working on."
@@ -4667,6 +4750,10 @@ msgstr "Send embedded content such as link embeds or custom embeds"
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Send Embeds"
 msgstr "Send Embeds"
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "Send friend request"
+msgstr "Send friend request"
 
 #: src/interface/channels/text/Composition.tsx
 msgid "Send message"
@@ -4724,8 +4811,8 @@ msgid "Server"
 msgstr "Server"
 
 #: components/modal/modals/ServerIdentity.tsx
-msgid "Server Avatar"
-msgstr "Server Avatar"
+#~ msgid "Server Avatar"
+#~ msgstr "Server Avatar"
 
 #: components/app/interface/settings/server/Overview.tsx
 msgid "Server Banner"
@@ -4801,6 +4888,10 @@ msgstr "Setup recovery codes"
 #: components/app/interface/channels/text/CompositionInfo.tsx
 msgid "Several people are typing…"
 msgstr "Several people are typing…"
+
+#: components/modal/modals/CreateInvite.tsx
+msgid "Share"
+msgstr "Share"
 
 #: components/modal/modals/ScreenSharePicker.tsx
 #: components/modal/modals/ScreenShareSettings.tsx
@@ -4896,9 +4987,21 @@ msgstr "Slowmode is enabled."
 msgid "Slowmode off"
 msgstr "Slowmode off"
 
+#: src/interface/channels/ChannelHeader.tsx
+msgid "Smaller call"
+msgstr "Smaller call"
+
 #: components/app/interface/settings/user/Vip.tsx
-msgid "Smooth games and videos: twice the frames of 30 FPS."
-msgstr "Smooth games and videos: twice the frames of 30 FPS."
+msgid "Smooth games and videos: 60 frames a second instead of 30."
+msgstr "Smooth games and videos: 60 frames a second instead of 30."
+
+#: components/app/interface/settings/user/Vip.tsx
+#~ msgid "Smooth games and videos: twice the frames of 30 FPS."
+#~ msgstr "Smooth games and videos: twice the frames of 30 FPS."
+
+#: components/app/interface/settings/user/notifications/Sounds.tsx
+msgid "Someone calls you"
+msgstr "Someone calls you"
 
 #. placeholder {0}: channel?.name ?? ""
 #: components/rtc/state.tsx
@@ -5225,7 +5328,7 @@ msgstr "Tell us what's wrong with this user"
 msgid "Temporarily prevent lower-ranking members from interacting"
 msgstr "Temporarily prevent lower-ranking members from interacting"
 
-#: components/app/interface/settings/UserSettings.tsx
+#: components/app/interface/settings/user/AboutKonkordh.tsx
 msgid "Terms"
 msgstr "Terms"
 
@@ -5248,6 +5351,10 @@ msgstr "Text colour"
 #: components/i18n/errors.tsx
 msgid "That action had no effect."
 msgstr "That action had no effect."
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "That didn't work. Try again in a moment."
+msgstr "That didn't work. Try again in a moment."
 
 #: components/auth/src/flows/FlowCheck.tsx
 msgid "That isn't the link from the confirmation email."
@@ -5593,6 +5700,7 @@ msgstr "Turn of"
 #~ msgid "Turns"
 #~ msgstr "Turns"
 
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
 #: src/interface/Friends.tsx
 msgid "Unblock"
 msgstr "Unblock"
@@ -5710,6 +5818,10 @@ msgstr "Until I turn it back on"
 #: components/app/interface/desktop/Titlebar.tsx
 msgid "Update"
 msgstr "Update"
+
+#: components/app/interface/settings/user/_AccountCard.tsx
+msgid "Update available"
+msgstr "Update available"
 
 #: components/rtc/ForceUpdate.tsx
 msgid "Update now"
@@ -5979,6 +6091,7 @@ msgstr "wants to play Minesweeper with you"
 msgid "wants to play with you"
 msgstr "wants to play with you"
 
+#: components/ui/components/features/voice/callCard/WatchControls.tsx
 #: components/ui/components/features/voice/games/CallGamesView.tsx
 #: components/ui/components/features/voice/games/GameNotices.tsx
 msgid "Watch"
@@ -6160,8 +6273,8 @@ msgid "You are number {0} in line"
 msgstr "You are number {0} in line"
 
 #: components/ui/components/features/voice/callCard/FallbackBanner.tsx
-msgid "You are on Stoat's voice server. Whoever is on Konkordh+ is in a separate call and can't hear you."
-msgstr "You are on Stoat's voice server. Whoever is on Konkordh+ is in a separate call and can't hear you."
+msgid "You are on Stoat's voice server (ours didn't answer). You still hear everyone and they hear you."
+msgstr "You are on Stoat's voice server (ours didn't answer). You still hear everyone and they hear you."
 
 #: components/ui/components/features/messaging/composition/MessageBox.tsx
 msgid "You are timed out and can't send messages right now."
@@ -6170,6 +6283,14 @@ msgstr "You are timed out and can't send messages right now."
 #: components/app/interface/settings/user/Vip.tsx
 msgid "You are VIP"
 msgstr "You are VIP"
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "You aren't friends. To talk, send a friend request."
+msgstr "You aren't friends. To talk, send a friend request."
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "You blocked this person."
+msgstr "You blocked this person."
 
 #: src/interface/Home.tsx
 #~ msgid "You can also click the gear icon in the bottom left."
@@ -6210,6 +6331,10 @@ msgstr "You can't have more than {0} emojis on this server."
 #: src/interface/navigation/channels/ServerSidebar.tsx
 msgid "You can't move this person to that call."
 msgstr "You can't move this person to that call."
+
+#: components/ui/components/features/messaging/composition/NotFriends.tsx
+msgid "You can't send messages to this person."
+msgstr "You can't send messages to this person."
 
 #: components/i18n/errors.tsx
 msgid "You cannot give yourself missing permissions."
@@ -6282,8 +6407,12 @@ msgid "You muted this user."
 msgstr "You muted this user."
 
 #: components/app/interface/settings/user/Vip.tsx
-msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days."
-msgstr "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days."
+msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days, with the button under Your purchases. Refunds are for up to 2 purchases per account: after the second, the account can't buy any more, as repeated refunds go against the terms."
+msgstr "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days, with the button under Your purchases. Refunds are for up to 2 purchases per account: after the second, the account can't buy any more, as repeated refunds go against the terms."
+
+#: components/app/interface/settings/user/Vip.tsx
+#~ msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days."
+#~ msgstr "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days."
 
 #: components/app/interface/settings/user/Vip.tsx
 #~ msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind? Ask for a refund within 7 days."
@@ -6464,94 +6593,3 @@ msgstr "Your week"
 #: components/app/interface/settings/user/Cosmetics.tsx
 msgid "Yours"
 msgstr "Yours"
-
-#: src/interface/androidBackHandler.ts
-msgid "Press back again to leave"
-msgstr "Press back again to leave"
-
-#: src/interface/channels/ChannelHeader.tsx
-msgid "Bigger call"
-msgstr "Bigger call"
-
-#: src/interface/channels/ChannelHeader.tsx
-msgid "Smaller call"
-msgstr "Smaller call"
-
-#: components/modal/modals/CreateInvite.tsx
-msgid "Share"
-msgstr "Share"
-
-#: components/rtc/ForceUpdate.tsx
-msgid "New version ready."
-msgstr "New version ready."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "That didn't work. Try again in a moment."
-msgstr "That didn't work. Try again in a moment."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "Send friend request"
-msgstr "Send friend request"
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "Accept request"
-msgstr "Accept request"
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "Cancel the request to {0}"
-msgstr "Cancel the request to {0}"
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "Cancel request"
-msgstr "Cancel request"
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "You aren't friends. To talk, send a friend request."
-msgstr "You aren't friends. To talk, send a friend request."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "{0} sent you a friend request. Accept it to talk."
-msgstr "{0} sent you a friend request. Accept it to talk."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "Friend request sent. You can talk once it's accepted."
-msgstr "Friend request sent. You can talk once it's accepted."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "You blocked this person."
-msgstr "You blocked this person."
-
-#: components/ui/components/features/messaging/composition/NotFriends.tsx
-msgid "You can't send messages to this person."
-msgstr "You can't send messages to this person."
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Decoration"
-msgstr "Decoration"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Plate"
-msgstr "Plate"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Effect"
-msgstr "Effect"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Frame"
-msgstr "Frame"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Buy"
-msgstr "Buy"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Buy the pack"
-msgstr "Buy the pack"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "See the preview"
-msgstr "See the preview"
-
-msgid "Account created"
-msgstr "Account created"

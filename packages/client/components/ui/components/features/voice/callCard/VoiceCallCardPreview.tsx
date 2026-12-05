@@ -1,12 +1,13 @@
 import { createSignal, For, onCleanup, Show } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import { Channel } from "stoat.js";
+import { Channel } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { useUser, useUsers } from "@revolt/markdown/users";
 import { useKonkordRoom, useStreamPictures, useVoice } from "@revolt/rtc";
 import { shownThumbnails } from "@revolt/rtc/hiddenVideo";
+import { isPerson } from "@revolt/rtc/robots";
 import { useState } from "@revolt/state";
 import { Avatar, Ripple, Text, typography } from "@revolt/ui/components/design";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
@@ -22,10 +23,14 @@ export function VoiceCallCardPreview(props: { channel: Channel }) {
 
   // Konkord: calls on our voice server come from the gateway, not from Stoat
   const room = useKonkordRoom(() => props.channel);
+  // (not our robot: it sits in Stoat's call for a few minutes after ours
+  // empties, and the card read "with Konkordh" with nobody there)
   const ids = () =>
-    room()?.participants.map((participant) => participant.id) ?? [
-      ...props.channel.voiceParticipants.keys(),
-    ];
+    (
+      room()?.participants.map((participant) => participant.id) ?? [
+        ...props.channel.voiceParticipants.keys(),
+      ]
+    ).filter(isPerson);
   const users = useUsers(ids);
 
   const [now, setNow] = createSignal(Date.now());

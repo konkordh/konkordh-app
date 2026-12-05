@@ -1,6 +1,6 @@
 import { type JSX, Show, createSignal } from "solid-js";
 
-import { ServerMember, User } from "stoat.js";
+import { ServerMember, User } from "@stoat/lib";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -11,6 +11,7 @@ import { Avatar, Ripple, UserStatus, typography } from "../../design";
 import { Row } from "../../layout";
 import { firstWorking } from "../../utils/brokenPictures";
 import { StyledName } from "./NameStyle";
+import { VipBadge } from "./VipBadge";
 
 export function ProfileBanner(props: {
   user: User;
@@ -99,6 +100,7 @@ export function ProfileBanner(props: {
             name={props.member?.displayName ?? props.user.displayName}
             fallback={props.member?.displayName ?? props.user.displayName}
           />
+          <VipBadge userId={props.user.id} size={20} />
         </span>
         <Row>
           <UsernameContainer>
@@ -171,6 +173,10 @@ const Under = styled("div", {
     gap: "var(--gap-md)",
     minHeight: "48px",
     padding: "0 var(--gap-md)",
+    position: "relative",
+    // Konkord: over the profile effect and frame (z 2 and 3,
+    // ProfileCosmetics.tsx), like the text below (UserCard's Sections)
+    zIndex: 4,
     // Konkord: on a phone the buttons go below the name, the whole width for
     // them (beside the photo they were cut to "Add...", the hint squeezed)
     _phone: { display: "contents" },
@@ -180,6 +186,9 @@ const Under = styled("div", {
 const AvatarRing = styled("div", {
   base: {
     position: "relative",
+    // Konkord: over the profile effect and frame (z 2 and 3,
+    // ProfileCosmetics.tsx), like the text below (UserCard's Sections)
+    zIndex: 4,
     flexShrink: 0,
     display: "flex",
     marginTop: "-48px",
@@ -211,6 +220,10 @@ const UserDetails = styled("div", {
     gap: "2px",
     flexDirection: "column",
     padding: "var(--gap-sm) var(--gap-md) 0",
+    position: "relative",
+    // Konkord: over the profile effect and frame (z 2 and 3,
+    // ProfileCosmetics.tsx), like the text below (UserCard's Sections)
+    zIndex: 4,
     // Konkord: above the buttons on a phone (see Under)
     _phone: { order: 1 },
   },

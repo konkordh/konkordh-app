@@ -1,7 +1,7 @@
 /**
  * Konkord: bridge to the native "KonkordCall" Capacitor plugin of the Android app
  * (android/.../call/). It keeps the microphone alive with the screen off and shows
- * the "Em call no Konkordh" notification. Outside the Android app it does nothing.
+ * the "Em chamada no Konkordh" notification. Outside the Android app it does nothing.
  */
 
 interface KonkordCallPlugin {

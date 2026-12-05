@@ -1,6 +1,6 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
 
-import { PublicBot, PublicChannelInvite } from "stoat.js";
+import { PublicBot, PublicChannelInvite } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { useClient } from "@revolt/client";

@@ -164,10 +164,10 @@ export function KonkordPitch() {
     <>
       <Copy>
         <h2>
-          Sua turma, seu chat, <span>sua call.</span>
+          Sua turma, seu chat, <span>sua chamada.</span>
         </h2>
         <p>
-          Mensagens, calls com servidor no Brasil e transmissão de tela em alta
+          Mensagens, chamadas com servidor no Brasil e transmissão de tela em alta
           qualidade. De graça.
         </p>
         <p class="note">Já tem conta no Stoat? É a mesma: é só entrar.</p>

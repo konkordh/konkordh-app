@@ -12,11 +12,17 @@ type KonkordNotifyPlugin = {
     body: string;
     tag: string;
     channelId?: "messages" | "calls";
+    /** the sender's photo (apps from 0.3.5 on; older ones leave it out) */
+    icon?: string;
   }): Promise<void>;
   requestPermission(): Promise<{ granted: boolean }>;
   checkPermission(): Promise<{ granted: boolean }>;
   /** (apps from 0.3.3 on) */
   pushInfo?(): Promise<AndroidPushInfo>;
+  /** what the closed app leaves out (apps from 0.3.6 on) */
+  setQuiet?(o: {
+    quiet: { busy: boolean; channels: Record<string, number> };
+  }): Promise<void>;
   addListener(
     event: "tapped",
     cb: (e: { tag: string }) => void,
@@ -54,14 +60,30 @@ export async function androidNotifyShow(
   body: string,
   tag: string,
   channelId: "messages" | "calls" = "messages",
+  icon?: string,
 ): Promise<boolean> {
   try {
     const p = plugin();
     if (!p) return false;
-    await p.show({ title, body, tag, channelId });
+    await p.show({ title, body, tag, channelId, icon });
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * What the app leaves out of the notifications it gets while closed: muted
+ * conversations, "busy" (androidQuiet.ts)
+ */
+export async function androidNotifyQuiet(quiet: {
+  busy: boolean;
+  channels: Record<string, number>;
+}) {
+  try {
+    await plugin()?.setQuiet?.({ quiet });
+  } catch {
+    // an older app: everything notifies, as before
   }
 }
 

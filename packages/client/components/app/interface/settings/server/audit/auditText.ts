@@ -1,4 +1,4 @@
-import type { API } from "stoat.js";
+import type { API } from "@stoat/lib";
 
 /**
  * Konkord: the group's audit record as sentences. Stoat keeps
@@ -105,11 +105,11 @@ const PERMISSIONS: [number, string][] = [
   [27, "Enviar arquivos"],
   [28, "Usar outro nome e foto na mensagem"],
   [29, "Reagir"],
-  [30, "Entrar em calls"],
+  [30, "Entrar em chamadas"],
   [31, "Falar"],
   [32, "Câmera e transmissão"],
-  [33, "Silenciar membros na call"],
-  [34, "Ensurdecer membros na call"],
+  [33, "Silenciar membros na chamada"],
+  [34, "Ensurdecer membros na chamada"],
   [35, "Mover membros entre calls"],
   [36, "Ouvir"],
   [37, "Mencionar todos"],
@@ -215,7 +215,7 @@ const FIELDS: Record<string, string> = {
   discoverable: "aparecer na busca de grupos",
   analytics: "estatísticas",
   flags: "marcas do grupo",
-  voice: "configuração da call",
+  voice: "configuração da chamada",
   slowmode: "modo lento",
   colour: "cor",
   hoist: "aparecer separado na lista de membros",

@@ -146,6 +146,14 @@ export function VoiceCallCardActiveRoom() {
         <Show when={voice.onFallback()}>
           <FallbackBanner />
         </Show>
+        {/* Konkord: the voice bridge to Stoat's app shut */}
+        <Show when={!voice.onFallback() && voice.stoatUnheard()}>
+          <StoatUnheard role="status">
+            <Symbol size={20}>call_split</Symbol>
+            Quem está no app do Stoat ainda não te ouve: conectando com a chamada
+            de lá…
+          </StoatUnheard>
+        </Show>
         <PanelAnchor>
           <Show when={voice.micTest()}>
             <MicTestPanel />
@@ -586,6 +594,21 @@ function FocusedParticipant() {
  */
 /** Konkord: in full screen, a resting mouse hides the buttons after this */
 export const FULLSCREEN_IDLE_MS = 2_500;
+
+const StoatUnheard = styled("div", {
+  base: {
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: "var(--gap-md)",
+    marginInline: "var(--gap-md)",
+    padding: "var(--gap-sm) var(--gap-md)",
+    borderRadius: "var(--borderRadius-md)",
+    background: "var(--md-sys-color-surface-container-high)",
+    color: "var(--md-sys-color-on-surface)",
+    fontSize: "14px",
+  },
+});
 
 const Outer = styled("div", {
   base: {

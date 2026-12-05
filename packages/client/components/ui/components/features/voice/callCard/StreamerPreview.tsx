@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { Channel } from "stoat.js";
+import { Channel } from "@stoat/lib";
 import { css } from "styled-system/css";
 
 import { useUser } from "@revolt/markdown/users";

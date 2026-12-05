@@ -5,15 +5,34 @@ import { styled } from "styled-system/jsx";
 
 import { useVoice } from "@revolt/rtc";
 import type { StreamFormat } from "@revolt/rtc/state";
+import { uploadFor } from "@revolt/rtc/streamBitrates";
 import { useState } from "@revolt/state";
 import {
+  HIGH_FPS,
+  STREAM_VIEWERS_DEFAULT,
   STREAM_VIEWERS_ECONOMY,
   STREAM_VIEWERS_MAX,
   isEconomyStream,
   streamViewerLimit,
+  waitingForPlaces,
 } from "@revolt/state/stores/Voice";
 import { swallowNextClick } from "@revolt/ui/components/floating/clicks";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
+
+/**
+ * Konkord: how heavy each number of viewers is, light
+ * red at 1 to dark purple at 8 (each one more is one more copy uploaded)
+ */
+export const VIEWER_COLORS = [
+  "#ffb4b4",
+  "#ff8f8f",
+  "#ff6a6a",
+  "#f24646",
+  "#d92b2b",
+  "#b51f3f",
+  "#82185f",
+  "#4b0f6e",
+];
 
 export const HEIGHT_LABELS: Record<number, string> = {
   720: "720p",
@@ -117,14 +136,14 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
   // VIP a click leads to the VIP screen to buy it
   const locked = () =>
     voice.provider() === "konkord" &&
-    !voice.streamFormatOptions().fps.includes(60);
+    !voice.streamFormatOptions().fps.includes(HIGH_FPS);
   const heights = (): StreamFormat["height"][] =>
     locked()
       ? [...voice.streamFormatOptions().heights, 1440]
       : voice.streamFormatOptions().heights;
   const fpsList = (): StreamFormat["fps"][] =>
     locked()
-      ? [...voice.streamFormatOptions().fps, 60]
+      ? [...voice.streamFormatOptions().fps, HIGH_FPS]
       : voice.streamFormatOptions().fps;
   function goVip() {
     props.onClose();
@@ -230,8 +249,29 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
 
       {/* Konkord: the streamer picks how many watch, live,
           so the stream doesn't weigh on their PC: up to 8, and 5 in economy
-          mode; the last to start watching beyond it wait in line */}
+          mode, 6 until picked; the last to start watching
+          beyond it wait in line */}
       <Label>Máximo de pessoas assistindo</Label>
+      {/* Konkord: people in line because of this number: an
+          arrow to it (StreamWaitNotice says it outside the menu too) */}
+      <Show
+        when={waitingForPlaces(
+          voice.directSending(),
+          state.voice.streamViewers,
+          state.voice.streamEconomy,
+          current(),
+        )}
+      >
+        {(wait) => (
+          <WaitArrow data-viewers-wait>
+            <Symbol size={16}>south</Symbol>
+            {wait().waiting === 1
+              ? "1 pessoa na fila"
+              : `${wait().waiting} pessoas na fila`}
+            : aumente aqui para {wait().raiseTo}
+          </WaitArrow>
+        )}
+      </Show>
       <Row>
         <For
           each={Array.from(
@@ -242,6 +282,7 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
           {(n) => (
             <button
               type="button"
+              data-viewers={n}
               class={chip({
                 active:
                   streamViewerLimit(
@@ -272,6 +313,7 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
                 },
               }}
             >
+              <ViewerDot style={{ background: VIEWER_COLORS[n - 1] }} />
               {n}
             </button>
           )}
@@ -282,6 +324,33 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
           ? `No modo economia, até ${STREAM_VIEWERS_ECONOMY}. Quem passar disso espera na fila.`
           : `Até ${STREAM_VIEWERS_MAX} (${STREAM_VIEWERS_ECONOMY} no modo economia). Quem passar disso espera na fila.`}
       </Hint>
+      {/* Konkord */}
+      <Show
+        when={!economy() && state.voice.streamViewers > STREAM_VIEWERS_DEFAULT}
+      >
+        <Warning
+          data-viewers-warning
+          style={{
+            "border-color": VIEWER_COLORS[state.voice.streamViewers - 1],
+          }}
+        >
+          <Symbol
+            size={16}
+            style={{ color: VIEWER_COLORS[state.voice.streamViewers - 1] }}
+          >
+            warning
+          </Symbol>
+          <span>
+            {state.voice.streamViewers} pessoas só com internet boa: cada pessoa
+            é mais uma cópia da live saindo do seu PC
+            {uploadFor(state.voice.streamViewers, current())
+              ? ` (cerca de ${uploadFor(state.voice.streamViewers, current())} Mbps de envio nesta qualidade)`
+              : ""}
+            . Se a live ou o seu jogo travar, volte para{" "}
+            {STREAM_VIEWERS_DEFAULT}.
+          </span>
+        </Warning>
+      </Show>
       <Show when={voice.directSending()}>
         {(sending) => (
           <Hint>{viewersText(sending().viewers, sending().waiting)}</Hint>
@@ -318,7 +387,7 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
       <Row>
         <For each={fpsList()}>
           {(fps) =>
-            locked() && fps === 60 ? (
+            locked() && fps === HIGH_FPS ? (
               <button
                 type="button"
                 class={chip()}
@@ -353,7 +422,7 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
       <Show
         when={
           !(window as { native?: unknown }).native &&
-          voice.streamFormatOptions().fps.includes(60)
+          voice.streamFormatOptions().fps.includes(HIGH_FPS)
         }
       >
         <Hint>
@@ -461,6 +530,42 @@ export const VipMark = styled("span", {
     lineHeight: "15px",
     color: "#2a1a00",
     background: "linear-gradient(90deg, #ffd56a, #ffb02e)",
+  },
+});
+
+/** Konkord: the colour of a number of viewers (see VIEWER_COLORS) */
+const WaitArrow = styled("div", {
+  base: {
+    display: "flex",
+    alignItems: "center",
+    gap: "4px",
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "var(--md-sys-color-primary)",
+    animation: "konkordNudge 1.2s ease-in-out infinite",
+  },
+});
+
+const ViewerDot = styled("span", {
+  base: {
+    width: "7px",
+    height: "7px",
+    borderRadius: "var(--borderRadius-full)",
+    flexShrink: 0,
+  },
+});
+
+const Warning = styled("div", {
+  base: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: "6px",
+    padding: "6px 8px",
+    border: "1px solid",
+    borderRadius: "var(--borderRadius-md)",
+    fontSize: "12px",
+    lineHeight: "16px",
+    color: "var(--md-sys-color-on-surface)",
   },
 });
 

@@ -7,6 +7,10 @@ import muteSound from "../../public/assets/sounds/mute.ogg";
 import outputSwitchSound from "../../public/assets/sounds/output_switch.ogg";
 import ringtoneIncomingSound from "../../public/assets/sounds/ringtone_incoming.ogg";
 import ringtoneOutgoingSound from "../../public/assets/sounds/ringtone_outgoing.ogg";
+// Konkord (made with Ludo AI): "Gamer" rings for who is called,
+// "Cristal espacial" plays for who calls
+import callRingSound from "../../public/assets/sounds/call_ring.ogg";
+import callWaitingSound from "../../public/assets/sounds/call_waiting.ogg";
 import streamEndSound from "../../public/assets/sounds/stream_end.ogg";
 import streamStartSound from "../../public/assets/sounds/stream_start.ogg";
 import streamViewerJoinSound from "../../public/assets/sounds/stream_viewer_join.ogg";
@@ -165,6 +169,32 @@ export class SoundController {
     const node = new Audio(url);
     this.#start(node);
     return node;
+  }
+
+  /**
+   * Konkord: a call's ring ("in": someone calls us; "out":
+   * we wait for someone to answer), on the chosen output at the sounds'
+   * volume, over whatever else plays; rtc/ringing.ts stops it in a few
+   * seconds. Nothing when that ring is turned off in Settings → Sounds
+   */
+  playRing(kind: "in" | "out") {
+    const sound = kind === "in" ? "ringtoneIncoming" : "ringtoneOutgoing";
+    if (!this.soundState.enabled(sound)) return undefined;
+    const node = new Audio(kind === "in" ? callRingSound : callWaitingSound);
+    // (each ring is the whole sound, 5 s at most: never repeated; stopped
+    // before it starts, as on another output it waits for that output, it
+    // never starts)
+    let stopped = false;
+    node.addEventListener("play", () => {
+      if (stopped) node.pause();
+    });
+    this.#start(node);
+    return {
+      pause() {
+        stopped = true;
+        node.pause();
+      },
+    };
   }
 
   /**

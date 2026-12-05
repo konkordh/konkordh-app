@@ -128,6 +128,7 @@ export function ImageViewerModal(
                         target="_blank"
                         href={props.file?.originalUrl}
                         download={props.file?.filename}
+                        type={props.file?.contentType}
                       >
                         <IconButton>
                           <Symbol>download</Symbol>

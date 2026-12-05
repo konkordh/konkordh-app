@@ -44,6 +44,23 @@ export function VoiceStatefulUserIcons(props: {
           mic_off
         </Symbol>
       </Show>
+      {/* Konkord: their
+          sound effects silenced. (A volume changed showed a speaker here
+          too; night: not needed, it looked like a sound state) */}
+      <Show when={state.voice.getUserEffectsMuted(props.userId)}>
+        <Symbol
+          size={16}
+          color="var(--md-sys-color-error)"
+          use:floating={{
+            tooltip: {
+              placement: "top",
+              content: "Você silenciou os efeitos sonoros desta pessoa.",
+            },
+          }}
+        >
+          music_off
+        </Symbol>
+      </Show>
       <Show when={props.deafened}>
         <Symbol size={16}>headset_off</Symbol>
       </Show>

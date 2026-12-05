@@ -38,6 +38,12 @@ export default defineConfig({
               "0 0 0 6px color-mix(in srgb, var(--md-sys-color-primary) 0%, transparent)",
           },
         },
+        // Konkord: an arrow that nods down at what to change (people in line
+        // for a stream)
+        konkordNudge: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(3px)" },
+        },
         materialPhysicsButtonSelect: {
           "0%": {
             paddingInline: "var(--padding-inline)",

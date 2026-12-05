@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/solid/macro";
 import { createFormControl, createFormGroup } from "solid-forms";
 
 import { useState } from "@revolt/state";
-import { ScreenShareQualityName } from "@revolt/state/stores/Voice";
+import { ScreenShareQualityName, startsAt30 } from "@revolt/state/stores/Voice";
 import { Avatar, Column, Dialog, DialogProps, Form2, Ripple } from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
@@ -20,8 +20,9 @@ export function ScreenSharePickerModal(
   const { t } = useLingui();
 
   const group = createFormGroup({
+    // Konkord: a new stream starts at 30 FPS
     qualityName: createFormControl<ScreenShareQualityName>(
-      voice.screenShareQuality || "low",
+      startsAt30(voice.screenShareQuality || "low"),
     ),
     audio: createFormControl(voice.screenShareAudio),
     idx: createFormControl([0], { required: true }),

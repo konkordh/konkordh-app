@@ -3,8 +3,10 @@
  * (the host, normally whoever started the game) applies the moves and sends
  * the game to everyone in the call over LiveKit data messages; the others
  * watch, or ask the host to play when they may. Every player keeps a copy on
- * the device and in their Stoat Saved Notes, so a game survives anyone
- * dropping out and can be continued later.
+ * the device and on our server (games.mjs), so a game survives anyone
+ * dropping out and can be continued later. (Until 02/12 the copy was in
+ * their Stoat Saved Notes: Stoat's app showed it as notes, and Stoat's rules
+ * don't allow its servers as storage. Those move to our server once.)
  */
 import { type Accessor, batch, createSignal, untrack } from "solid-js";
 
@@ -14,7 +16,7 @@ import {
   ConnectionState,
   RoomEvent,
 } from "livekit-client";
-import type { Channel, Client } from "stoat.js";
+import type { Client } from "@stoat/lib";
 import { ulid } from "ulid";
 
 import {
@@ -44,8 +46,10 @@ const LOCAL_KEY = "konkord.games.v1";
 const CLOSED_KEY = "konkord.games.closed.v1";
 const CLOSED_MAX = 200;
 const LOCAL_SAVE_MS = 500;
-/** Saved Notes are updated at most this often while playing */
-const NOTES_SAVE_MS = 60_000;
+/** Our server's copy is updated at most this often while playing */
+const SERVER_SAVE_MS = 60_000;
+/** accounts whose saves in the Saved Notes moved to our server already */
+const MOVED_KEY = "konkord.games.movedFromNotes.v1";
 /** Saved games nobody touched for this long are dropped */
 const SAVED_MAX_AGE_MS = 30 * 24 * 60 * 60_000;
 const SAVED_MAX = 30;
@@ -153,11 +157,33 @@ function writeStorage(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // storage full or blocked: the Saved Notes copy still exists
+    // storage full or blocked: the copy on our server still exists
   }
 }
 
 const readLocal = () => readStorage<Record<string, string>>(LOCAL_KEY, {});
+
+/** Where each player's games are kept besides the device */
+export type GameStore = {
+  /** the account's games: id -> the game as `encodeGame` wrote it */
+  list(user: string): Promise<Record<string, string>>;
+  save(user: string, id: string, game: string): Promise<void>;
+  remove(user: string, ids: string[]): Promise<void>;
+};
+
+// (loaded when first used: the game rules and their tests don't need it)
+const gateway = async () => (await import("../konkordVoice")).konkordVoice;
+
+/**
+ * Our server, with the session signed in on this page; the account meant
+ * goes along and the server refuses another's session (an account switched
+ * in the page while a request waited)
+ */
+const serverStore: GameStore = {
+  list: async (user) => (await gateway()).listGames(user),
+  save: async (user, id, game) => (await gateway()).saveGame(user, id, game),
+  remove: async (user, ids) => (await gateway()).removeGames(user, ids),
+};
 
 type Invitation = { id: string; from: string; next?: boolean };
 
@@ -208,18 +234,14 @@ export class CallGames {
   #client?: () => Client;
   #unbind?: () => void;
   #localTimer?: ReturnType<typeof setTimeout>;
-  #notesTimer?: ReturnType<typeof setInterval>;
+  #serverTimer?: ReturnType<typeof setInterval>;
+  #store: GameStore;
   /** games waiting to be written to the device */
   #pendingLocal = new Map<string, GameRecord>();
-  /** games whose Saved Notes copy is behind, as they were when marked */
+  /** games whose copy on our server is behind, as they were when marked */
   #dirty = new Map<string, GameRecord>();
-  /** Saved Notes writes run one after the other */
+  /** writes to our server run one after the other */
   #writing: Promise<void> = Promise.resolve();
-  /** game id -> our Saved Notes message holding it */
-  #noteIds = new Map<string, string>();
-  #notesChannel?: Promise<Channel | undefined>;
-  /** the account the two above are of */
-  #notesUser = "";
   /** games whose saves were dropped (ended or finished) */
   #gone = new Set<string>();
   #closed = new Set<string>(readStorage<string[]>(CLOSED_KEY, []));
@@ -234,7 +256,8 @@ export class CallGames {
   /** finished matches with people waiting: when we start the next one */
   #nextTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  constructor() {
+  constructor(store: GameStore = serverStore) {
+    this.#store = store;
     const [games, setGames] = createSignal<Record<string, GameRecord>>({});
     this.games = games;
     this.#setGames = setGames;
@@ -523,9 +546,9 @@ export class CallGames {
     room.on(RoomEvent.ParticipantDisconnected, onLeave);
     room.on(RoomEvent.Connected, updatePresence);
     updatePresence();
-    this.#notesTimer = setInterval(
-      () => void this.#flushNotes(),
-      NOTES_SAVE_MS,
+    this.#serverTimer = setInterval(
+      () => void this.#flushServer(),
+      SERVER_SAVE_MS,
     );
     void this.#loadSaved();
 
@@ -534,7 +557,7 @@ export class CallGames {
       room.off(RoomEvent.ParticipantConnected, onJoin);
       room.off(RoomEvent.ParticipantDisconnected, onLeave);
       room.off(RoomEvent.Connected, updatePresence);
-      clearInterval(this.#notesTimer);
+      clearInterval(this.#serverTimer);
       for (const timer of this.#turnTimers.values()) clearTimeout(timer);
       this.#turnTimers.clear();
       for (const timer of this.#nextTimers.values()) clearTimeout(timer);
@@ -1344,9 +1367,9 @@ export class CallGames {
     );
   }
 
-  // ---- saves: device + Saved Notes ----
+  // ---- saves: device + our server ----
 
-  #persist(game: GameRecord, notesNow: boolean) {
+  #persist(game: GameRecord, serverNow: boolean) {
     if (finished(game)) {
       // nothing to continue: drop the saves
       this.#forget(game.id);
@@ -1358,9 +1381,9 @@ export class CallGames {
     clearTimeout(this.#localTimer);
     this.#localTimer = setTimeout(() => this.#flushLocal(), LOCAL_SAVE_MS);
     this.#dirty.set(game.id, game);
-    if (notesNow) {
+    if (serverNow) {
       this.#flushLocal();
-      void this.#flushNotes();
+      void this.#flushServer();
     }
   }
 
@@ -1382,40 +1405,7 @@ export class CallGames {
       delete saves[id];
       writeStorage(LOCAL_KEY, saves);
     }
-    const noteId = this.#noteIds.get(id);
-    if (noteId) {
-      this.#noteIds.delete(id);
-      void this.#deleteNotes([noteId]);
-    }
-  }
-
-  #notes() {
-    const client = this.#client?.();
-    const user = client?.user;
-    // (signed out, or the next account isn't loaded yet: asked again later)
-    if (!user) return Promise.resolve(undefined);
-    // another account took over this page with no reload (Stoat's account
-    // switching): the notes and the messages known in them were of the
-    // account before, whose session still answers. Kept, the games of this
-    // account were written to the Saved Notes of the other one
-    if (user.id !== this.#notesUser) {
-      this.#notesUser = user.id;
-      this.#notesChannel = undefined;
-      this.#noteIds.clear();
-    }
-    this.#notesChannel ??= (async () => {
-      try {
-        return (
-          [...client.channels.values()].find(
-            (c) => c.type === "SavedMessages",
-          ) ?? (await user.openDM())
-        );
-      } catch (err) {
-        console.error("[konkord] Saved Notes unavailable for games", err);
-        if (this.#notesUser === user.id) this.#notesChannel = undefined;
-      }
-    })();
-    return this.#notesChannel;
+    void this.#removeFromServer([id]);
   }
 
   /** the account signed in on this page right now */
@@ -1423,39 +1413,23 @@ export class CallGames {
     return this.#client?.()?.user?.id;
   }
 
-  /**
-   * The Saved Notes with the client they are of (undefined when the account
-   * changed while we waited for them)
-   */
-  async #notesAndClient() {
-    const client = this.#client?.();
-    const user = client?.user?.id;
-    const notes = await this.#notes();
-    if (!notes || !client || !user || this.#account() !== user) return;
-    return { notes, client, user };
+  async #removeFromServer(ids: string[]) {
+    const user = this.#account();
+    if (!user || !ids.length) return;
+    await this.#store.remove(user, ids).catch(() => {});
   }
 
-  async #deleteNotes(ids: string[]) {
-    const { notes, client } = (await this.#notesAndClient()) ?? {};
-    if (!notes || !client) return;
-    for (const id of ids) {
-      await client.api
-        .delete(`/channels/${notes.id as ""}/messages/${id as ""}`)
-        .catch(() => {});
-    }
-  }
-
-  #flushNotes() {
+  #flushServer() {
     this.#writing = this.#writing
-      .then(() => this.#writeNotes())
+      .then(() => this.#writeServer())
       .catch(() => {});
     return this.#writing;
   }
 
-  async #writeNotes() {
+  async #writeServer() {
     if (!this.#dirty.size) return;
-    const { notes, client, user } = (await this.#notesAndClient()) ?? {};
-    if (!notes || !client || !user) return;
+    const user = this.#account();
+    if (!user) return;
     // the games as they were when marked: the call may be gone by now
     const games = [...this.#dirty.values()];
     this.#dirty.clear();
@@ -1463,44 +1437,35 @@ export class CallGames {
       if (this.#gone.has(game.id)) continue;
       // marked under the account before this one: not this account's to keep
       if (!canPlay(game, user)) continue;
-      // the account changed between two writes: the rest waits for its own
+      // the account changed between two writes (Stoat's account switching,
+      // no reload): the rest waits for its own
       if (this.#account() !== user) {
         if (!this.#dirty.has(game.id)) this.#dirty.set(game.id, game);
         continue;
       }
-      const content = SAVE_PREFIX + encodeGame(game);
-      const noteId = this.#noteIds.get(game.id);
       try {
-        if (noteId) {
-          try {
-            await client.api.patch(
-              `/channels/${notes.id as ""}/messages/${noteId as ""}`,
-              { content },
-            );
-            continue;
-          } catch {
-            // deleted elsewhere: write a new one
-            this.#noteIds.delete(game.id);
-          }
-        }
-        const message = await notes.sendMessage(content);
-        // (the account changed while it was sent: not this account's message)
-        if (this.#account() !== user) continue;
+        await this.#store.save(user, game.id, encodeGame(game));
         // ended while we were writing
-        if (this.#gone.has(game.id)) {
-          void this.#deleteNotes([message.id]);
-          continue;
-        }
-        this.#noteIds.set(game.id, message.id);
+        if (this.#gone.has(game.id)) void this.#removeFromServer([game.id]);
       } catch (err) {
-        console.error("[konkord] game not saved to Saved Notes", err);
+        console.error("[konkord] game not saved", err);
         if (!this.#dirty.has(game.id)) this.#dirty.set(game.id, game);
       }
     }
   }
 
+  /** a saved game not worth keeping: unreadable, ended or too old */
+  #stale(game: GameRecord | undefined): game is undefined {
+    return (
+      !game ||
+      this.#closed.has(game.id) ||
+      finished(game) ||
+      Date.now() - game.updatedAt > SAVED_MAX_AGE_MS
+    );
+  }
+
   /**
-   * Our saved games of this channel, from the device and the Saved Notes
+   * Our saved games of this channel, from the device and our server
    */
   async #loadSaved() {
     const channel = this.#channel;
@@ -1517,48 +1482,82 @@ export class CallGames {
     }
     this.#publishSaved(found, channel);
 
-    const notes = await this.#notes();
-    if (!notes || this.#channel !== channel) return;
+    const user = this.#account();
+    if (!user) return;
+    // (in the line of writes: a game saved meanwhile isn't overwritten by an
+    // older copy from the notes; a failure doesn't keep the list away)
+    this.#writing = this.#writing
+      .then(() => this.#moveFromNotes(user))
+      .catch((err) =>
+        console.error("[konkord] saved games not moved from the notes", err),
+      );
+    await this.#writing;
     try {
-      // Stoat gives at most 100 per request: enough for the saves (one per game)
-      const messages = await notes.fetchMessages({ limit: 100 });
-      const byGame = new Map<string, { id: string; game: GameRecord }[]>();
-      const leftovers: string[] = [];
-      for (const message of messages) {
-        if (message.authorId !== this.#me) continue;
-        if (!message.content?.startsWith(SAVE_PREFIX)) continue;
-        const game = decodeGame(message.content.slice(SAVE_PREFIX.length));
-        // unreadable, ended or too old: not worth keeping
-        if (
-          !game ||
-          this.#closed.has(game.id) ||
-          finished(game) ||
-          Date.now() - game.updatedAt > SAVED_MAX_AGE_MS
-        ) {
-          leftovers.push(message.id);
-          continue;
-        }
-        byGame.set(game.id, [
-          ...(byGame.get(game.id) ?? []),
-          { id: message.id, game },
-        ]);
-        consider(game);
+      const kept = await this.#store.list(user);
+      if (this.#channel !== channel || this.#account() !== user) return;
+      const stale: string[] = [];
+      for (const [id, text] of Object.entries(kept)) {
+        const game = decodeGame(text);
+        if (this.#stale(game) || game.id !== id) stale.push(id);
+        else consider(game);
       }
-      // one message per game: keep the newest, drop the rest
-      for (const [gameId, copies] of byGame) {
-        copies.sort((a, b) => (supersedes(a.game, b.game) ? -1 : 1));
-        if (!this.#noteIds.has(gameId)) this.#noteIds.set(gameId, copies[0].id);
-        leftovers.push(
-          ...copies
-            .map((c) => c.id)
-            .filter((id) => id !== this.#noteIds.get(gameId)),
-        );
-      }
-      if (leftovers.length) void this.#deleteNotes(leftovers);
+      void this.#removeFromServer(stale);
     } catch (err) {
       console.error("[konkord] could not read saved games", err);
     }
     this.#publishSaved(found, channel);
+  }
+
+  /**
+   * Saves written to the Saved Notes before Copied to our server and
+   * deleted from the notes, once per account (a failure tries again on the
+   * next game screen). Notes that aren't game saves stay.
+   */
+  async #moveFromNotes(user: string) {
+    if (readStorage<string[]>(MOVED_KEY, []).includes(user)) return;
+    const client = this.#client?.();
+    if (client?.user?.id !== user) return;
+    // (no Saved Notes yet: the games were never written there)
+    const notes = [...client.channels.values()].find(
+      (c) => c.type === "SavedMessages",
+    );
+    if (notes) {
+      // Stoat gives at most 100 per request: enough for the saves (one per game)
+      const messages = await notes.fetchMessages({ limit: 100 });
+      const saves = messages.filter(
+        (m) => m.authorId === user && m.content?.startsWith(SAVE_PREFIX),
+      );
+      const newest = new Map<string, GameRecord>();
+      for (const message of saves) {
+        const game = decodeGame(message.content!.slice(SAVE_PREFIX.length));
+        if (this.#stale(game) || !canPlay(game, user)) continue;
+        const known = newest.get(game.id);
+        if (!known || supersedes(game, known)) newest.set(game.id, game);
+      }
+      if (saves.length) {
+        // only what is newer than our server's copy (another device moved
+        // it already and kept playing; an old app still writes notes)
+        const kept = await this.#store.list(user);
+        for (const game of newest.values()) {
+          if (this.#account() !== user) return;
+          const there = decodeGame(kept[game.id] ?? "");
+          if (there && !supersedes(game, there)) continue;
+          await this.#store.save(user, game.id, encodeGame(game));
+        }
+        if (this.#account() !== user) return;
+        let left = 0;
+        for (const message of saves)
+          await client.api
+            .delete(`/channels/${notes.id as ""}/messages/${message.id as ""}`)
+            .catch(() => left++);
+        // tried again next time: Stoat's app would keep showing them
+        if (left) return;
+      }
+    }
+    writeStorage(
+      MOVED_KEY,
+      [...readStorage<string[]>(MOVED_KEY, []), user].slice(-20),
+    );
   }
 
   #publishSaved(found: Map<string, GameRecord>, channel: string) {

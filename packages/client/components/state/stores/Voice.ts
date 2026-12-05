@@ -1,7 +1,17 @@
+import { reconcile } from "solid-js/store";
+
 import { State } from "..";
 
 import { AbstractStore } from ".";
 import { cameraBlocked, withCameraSeen } from "./camerasSeen";
+import {
+  type PersonAudio,
+  type PersonAudioChange,
+  legacyPeople,
+  legacyPerson,
+  withLegacy,
+  withPersonAudio,
+} from "./peopleAudio";
 
 /**
  * Possible noise suppresion states. Browser is browser noise suppresion, enhanced is machine learning suppression via RNNoise
@@ -34,6 +44,13 @@ const NoiseSuppresionStates: NoiseSuppresionState[] = [
 export type CameraHeight = 720 | 1080 | 1440;
 export const CAMERA_HEIGHTS: readonly CameraHeight[] = [720, 1080, 1440];
 
+/**
+ * Konkord: the higher
+ * frame rate a stream can have (VIP). The quality names below still say 60
+ * ("hd60", "low60": saved in people's settings), the stream goes at this
+ */
+export const HIGH_FPS = 60;
+
 export type ScreenShareQualityName =
   | "low"
   | "high"
@@ -56,6 +73,22 @@ export const ScreenShareQualityNames: ScreenShareQualityName[] = [
   "low60",
   "ultra30",
 ];
+
+/**
+ * Konkord: a new stream starts at 30 FPS, the size it was
+ * last at; 60 is picked for that stream
+ */
+export function startsAt30(
+  name: ScreenShareQualityName,
+): ScreenShareQualityName {
+  return name === "low60"
+    ? "low"
+    : name === "hd60"
+      ? "high"
+      : name === "ultra"
+        ? "ultra30"
+        : name;
+}
 
 /**
  * Konkord: DeepFilterNet3 attenuation limit used until the user picks one
@@ -105,6 +138,8 @@ export interface TypeVoice {
   streamViewers: number;
   /** Konkord: the most there was when streamViewers was saved (see storedStreamViewers) */
   streamViewersOf?: number;
+  /** Konkord: streamViewers was picked by the person (see storedStreamViewers) */
+  streamViewersPicked?: boolean;
   /** Konkord: economy mode was turned on by its button (see streamViewerLimit) */
   streamEconomy: boolean;
 
@@ -158,6 +193,11 @@ const clampVolume = (volume: number) => Math.max(0, Math.min(3, volume));
  */
 export const STREAM_VIEWERS_MAX = 8;
 export const STREAM_VIEWERS_ECONOMY = 5;
+/**
+ * Konkord: what a stream holds until the streamer picks: 7 and 8 are
+ * still there, with a warning that they need good internet
+ */
+export const STREAM_VIEWERS_DEFAULT = 6;
 
 /** Konkord: a stream keeps 1 to 8 direct viewers (the streamer picks) */
 export const clampStreamViewers = (n: number) =>
@@ -187,14 +227,51 @@ export const streamViewerLimit = (
   );
 
 /**
- * Konkord: the number kept on this computer. One saved when the most was 5
- * and saying 5 meant "as many as possible" (it was also what everyone had
- * without choosing): it becomes 8. A smaller one was a choice and stays
+ * Konkord: people wait in line for our stream because of
+ * the number of viewers picked, not because the PC or the upload took places
+ * away. How many wait, the number now and what to raise it to (undefined:
+ * nothing to say, as when economy mode or 8 already holds it)
  */
-export const storedStreamViewers = (saved: number, savedOf?: number) =>
-  savedOf !== STREAM_VIEWERS_MAX && Math.round(saved) === 5
-    ? STREAM_VIEWERS_MAX
-    : clampStreamViewers(saved);
+export function waitingForPlaces(
+  sending: { limit: number; cap: number; waiting: number } | undefined,
+  picked: number,
+  economy: boolean,
+  format?: { height: number; fps: number },
+) {
+  if (!sending?.waiting) return;
+  const allowed = streamViewerLimit(picked, economy, format);
+  // the computer's own limit too: raising the number past it lets no one in
+  const most = Math.min(
+    sending.cap,
+    economy && isEconomyStream(format)
+      ? STREAM_VIEWERS_ECONOMY
+      : STREAM_VIEWERS_MAX,
+  );
+  if (sending.limit < allowed || allowed >= most) return;
+  return {
+    waiting: sending.waiting,
+    allowed,
+    raiseTo: Math.min(most, allowed + sending.waiting),
+  };
+}
+
+/**
+ * Konkord: the number kept on this computer. Picked since It stays.
+ * Before, what everyone had without choosing goes to the new default (6):
+ * an 8, or a 5 saved when the
+ * most was 5 (it meant "as many as possible"). Anything else was a choice
+ */
+export const storedStreamViewers = (
+  saved: number,
+  savedOf?: number,
+  picked?: boolean,
+) => {
+  const n = Math.round(saved);
+  if (picked) return clampStreamViewers(n);
+  if (n >= STREAM_VIEWERS_MAX || (savedOf !== STREAM_VIEWERS_MAX && n === 5))
+    return STREAM_VIEWERS_DEFAULT;
+  return clampStreamViewers(n);
+};
 
 /**
  * Handles enabling and disabling client experiments.
@@ -221,6 +298,16 @@ export function weakComputer() {
 export function defaultNoiseSuppression(): NoiseSuppresionState {
   return "enhanced";
 }
+
+/** Konkord: where this device kept the choices per person before */
+const LEGACY_FIELDS = [
+  "userVolumes",
+  "userMutes",
+  "userEffectsMuted",
+  "screenShareVolumes",
+  "screenShareMutes",
+  "userVideoHidden",
+] as const;
 
 export class Voice extends AbstractStore<"voice", TypeVoice> {
   /**
@@ -259,7 +346,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
       screenShareQualityAsk: true,
       screenShareAudio: true,
       directStream: true,
-      streamViewers: STREAM_VIEWERS_MAX,
+      streamViewers: STREAM_VIEWERS_DEFAULT,
       streamViewersOf: STREAM_VIEWERS_MAX,
       streamEconomy: false,
       cameraHeight: 1080,
@@ -400,7 +487,9 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
       data.streamViewers = storedStreamViewers(
         input.streamViewers,
         input.streamViewersOf,
+        input.streamViewersPicked === true,
       );
+      data.streamViewersPicked = input.streamViewersPicked === true;
     }
 
     if (typeof input.streamEconomy === "boolean") {
@@ -515,12 +604,92 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
   }
 
   /**
+   * Konkord: what was chosen for this person in calls. It
+   * follows the account (settings "konkord:people_audio"); what this device
+   * kept before counts until it goes up (adoptLegacyPeople)
+   */
+  private person(userId: string): PersonAudio {
+    return (
+      this.state.settings.getValue("konkord:people_audio")?.[userId] ??
+      legacyPerson(this.get(), userId) ??
+      {}
+    );
+  }
+
+  /**
+   * Konkord: change what was chosen for this person, on the account (this
+   * device's older choices for them go along, and leave the device)
+   */
+  private changePerson(userId: string, change: PersonAudioChange) {
+    const list = this.state.settings.getValue("konkord:people_audio");
+    const before = legacyPerson(this.get(), userId);
+    const base =
+      list?.[userId] || !before ? list : withPersonAudio(list, userId, before);
+    this.state.settings.setValue(
+      "konkord:people_audio",
+      withPersonAudio(base, userId, change),
+    );
+    if (before) this.forgetLegacy(userId);
+  }
+
+  /** Konkord: this device's older choices for one person, dropped */
+  private forgetLegacy(userId: string) {
+    for (const field of LEGACY_FIELDS) {
+      if (userId in (this.get()[field] ?? {}))
+        this.set(field, userId, undefined as never);
+    }
+  }
+
+  /**
+   * Konkord: what this device chose per person before it followed the
+   * account goes up once (the account's own choices win), then leaves the
+   * device. Called once the account's settings came (Sync.initialSync)
+   */
+  adoptLegacyPeople() {
+    if (!legacyPeople(this.get()).length) return;
+    this.state.settings.setValue(
+      "konkord:people_audio",
+      withLegacy(
+        this.state.settings.getValue("konkord:people_audio"),
+        this.get(),
+      ),
+    );
+    for (const field of LEGACY_FIELDS) this.set(field, reconcile({}) as never);
+  }
+
+  /**
+   * Konkord: everyone with a choice of their own (the list in the voice
+   * settings): user id and what was chosen
+   */
+  get peopleWithChoices(): [string, PersonAudio][] {
+    const list = this.state.settings.getValue("konkord:people_audio") ?? {};
+    const ids = [
+      ...new Set([...Object.keys(list), ...legacyPeople(this.get())]),
+    ];
+    return ids
+      .map((userId) => [userId, this.person(userId)] as [string, PersonAudio])
+      .filter(([, person]) => Object.keys(person).length > 0);
+  }
+
+  /** Konkord: one person back to normal (volume, mute, effects, video) */
+  resetPerson(userId: string) {
+    this.changePerson(userId, {
+      v: null,
+      m: null,
+      e: null,
+      sv: null,
+      sm: null,
+      h: null,
+    });
+  }
+
+  /**
    * Set a user's volume
    * @param userId User ID
    * @param volume Volume
    */
   setUserVolume(userId: string, volume: number) {
-    this.set("userVolumes", userId, volume);
+    this.changePerson(userId, { v: volume });
   }
 
   /**
@@ -530,7 +699,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    */
   getUserVolume(userId: string): number {
     // Konkord: ?? keeps a volume of 0 (|| turned it into 100%)
-    return this.get().userVolumes[userId] ?? 1.0;
+    return this.person(userId).v ?? 1.0;
   }
 
   /**
@@ -539,7 +708,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param muted Whether they should be muted
    */
   setUserMuted(userId: string, muted: boolean) {
-    this.set("userMutes", userId, muted);
+    this.changePerson(userId, { m: muted || null });
   }
 
   /**
@@ -548,7 +717,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @returns Whether muted
    */
   getUserMuted(userId: string): boolean {
-    return this.get().userMutes[userId] || false;
+    return this.person(userId).m === true;
   }
 
   /**
@@ -558,7 +727,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param hidden Whether their video stays out
    */
   setUserVideoHidden(userId: string, hidden: boolean) {
-    this.set("userVideoHidden", userId, hidden);
+    this.changePerson(userId, { h: hidden || null });
   }
 
   /**
@@ -567,7 +736,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @returns Whether hidden
    */
   getUserVideoHidden(userId: string): boolean {
-    return this.get().userVideoHidden?.[userId] || false;
+    return this.person(userId).h === true;
   }
 
   /**
@@ -576,7 +745,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param muted Whether their effects stay silent
    */
   setUserEffectsMuted(userId: string, muted: boolean) {
-    this.set("userEffectsMuted", userId, muted);
+    this.changePerson(userId, { e: muted || null });
   }
 
   /**
@@ -584,7 +753,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param userId User ID
    */
   getUserEffectsMuted(userId: string): boolean {
-    return this.get().userEffectsMuted?.[userId] || false;
+    return this.person(userId).e === true;
   }
 
   /**
@@ -641,9 +810,10 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @returns User IDs
    */
   get usersVideoHidden(): string[] {
-    return Object.entries(this.get().userVideoHidden ?? {})
-      .filter(([, hidden]) => hidden)
-      .map(([userId]) => userId);
+    const list = this.state.settings.getValue("konkord:people_audio") ?? {};
+    return [
+      ...new Set([...Object.keys(list), ...legacyPeople(this.get())]),
+    ].filter((userId) => this.getUserVideoHidden(userId));
   }
 
   /**
@@ -652,7 +822,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param volume Volume
    */
   setScreenShareVolume(userId: string, volume: number) {
-    this.set("screenShareVolumes", userId, volume);
+    this.changePerson(userId, { sv: volume });
   }
 
   /**
@@ -662,7 +832,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    */
   getScreenShareVolume(userId: string): number {
     // Konkord: ?? keeps a volume of 0 (|| turned it into 100%)
-    return this.get().screenShareVolumes[userId] ?? 1.0;
+    return this.person(userId).sv ?? 1.0;
   }
 
   /**
@@ -671,7 +841,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
    * @param muted Whether they should be muted
    */
   setScreenShareMuted(userId: string, muted: boolean) {
-    this.set("screenShareMutes", userId, muted);
+    this.changePerson(userId, { sm: muted || null });
   }
 
   /**
@@ -682,7 +852,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
   getScreenShareMuted(userId: string): boolean {
     // Konkord: streams are only received after clicking "watch", so their
     // sound plays unless muted (it started muted, every time the app opened)
-    return this.get().screenShareMutes[userId] ?? false;
+    return this.person(userId).sm === true;
   }
 
   /**
@@ -833,6 +1003,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
   set streamViewers(value: number) {
     // (a 5 picked now is a choice: see storedStreamViewers)
     this.set("streamViewersOf", STREAM_VIEWERS_MAX);
+    this.set("streamViewersPicked", true);
     this.set("streamViewers", clampStreamViewers(value));
   }
 
@@ -981,7 +1152,9 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
   }
 
   get streamViewers(): number {
-    return clampStreamViewers(this.get().streamViewers ?? STREAM_VIEWERS_MAX);
+    return clampStreamViewers(
+      this.get().streamViewers ?? STREAM_VIEWERS_DEFAULT,
+    );
   }
 
   /**

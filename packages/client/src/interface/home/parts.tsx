@@ -4,9 +4,11 @@ import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
 import { useClient } from "@revolt/client";
+import { cosmeticsOf } from "@revolt/rtc/cosmetics";
 import { gameCovers, playTime } from "@revolt/rtc/friendsActivity";
 import type { ActivityGame } from "@revolt/rtc/konkordVoice";
-import { Avatar } from "@revolt/ui";
+import { Avatar, Symbol } from "@revolt/ui";
+import { StyledName } from "@revolt/ui/components/features/profiles/NameStyle";
 
 /**
  * Konkord: pieces shared by the blocks of the Home page
@@ -146,6 +148,41 @@ export function GameIcon(props: { game: ActivityGame; size?: number }) {
 }
 
 /**
+ * Konkord: picture of a game beside its name: Steam art keeps its wide shape
+ * (cut to a square it lost the game's logo), a program icon stays square
+ */
+export function GameArt(props: { game: ActivityGame }) {
+  const picture = useGamePicture(() => props.game);
+
+  return (
+    <Show
+      when={picture.src()}
+      fallback={
+        // no picture at all: the same square, so the name stays in line
+        // with the other cards'
+        <span class={gameArtEmpty}>
+          <Symbol size={20}>sports_esports</Symbol>
+        </span>
+      }
+    >
+      {(src) => (
+        <img
+          class={gameIcon}
+          src={src()}
+          alt=""
+          style={{
+            width: src() === props.game.icon ? "36px" : "77px",
+            height: "36px",
+          }}
+          loading="lazy"
+          onError={picture.onError}
+        />
+      )}
+    </Show>
+  );
+}
+
+/**
  * Wide picture of a game, or its name over the accent when there's none
  */
 export function Cover(props: { game: ActivityGame }) {
@@ -197,7 +234,9 @@ export function usePerson(id: () => string) {
 }
 
 /**
- * Picture of someone who played a game this week
+ * Picture of someone who played a game this week. Konkord: the app's own
+ * tooltip, at once, with
+ * the name in its name style, instead of the browser's slow plain one
  */
 export function Face(props: { id: string; ms: number }) {
   const user = usePerson(() => props.id);
@@ -205,13 +244,54 @@ export function Face(props: { id: string; ms: number }) {
   return (
     <Show when={user()}>
       {(who) => (
-        <span title={`${who().displayName} · ${playTime(props.ms)}`}>
+        <span
+          data-home-face
+          use:floating={{
+            tooltip: {
+              placement: "top",
+              aria: `${who().displayName} · ${playTime(props.ms)}`,
+              content: () => (
+                <span class={faceTip}>
+                  <Avatar size={20} src={who().animatedAvatarURL} />
+                  <span class={faceTipName}>
+                    <StyledName
+                      style={cosmeticsOf(who().id)?.namestyle?.style}
+                      name={who().displayName}
+                      fallback={who().displayName}
+                    />
+                  </span>
+                  <span class={faceTipTime}>{playTime(props.ms)}</span>
+                </span>
+              ),
+            },
+          }}
+        >
           <Avatar size={22} src={who().animatedAvatarURL} />
         </span>
       )}
     </Show>
   );
 }
+
+const faceTip = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  whiteSpace: "nowrap",
+});
+
+const faceTipName = css({
+  fontWeight: 700,
+  fontSize: "14px",
+  maxWidth: "220px",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+});
+
+const faceTipTime = css({
+  color: "var(--md-sys-color-on-surface-variant)",
+  fontSize: "12px",
+});
 
 /**
  * Steam art fills the top; a program icon sits centred on a tinted band
@@ -260,6 +340,19 @@ const coverEmpty = css({
   textAlign: "center",
   background:
     "linear-gradient(135deg, var(--md-sys-color-primary-container), var(--md-sys-color-surface-container-high))",
+});
+
+const gameArtEmpty = css({
+  display: "grid",
+  placeItems: "center",
+  flexShrink: 0,
+  width: "36px",
+  height: "36px",
+  borderRadius: "8px",
+  border: hairline,
+  color: "color-mix(in srgb, var(--md-sys-color-on-surface) 60%, transparent)",
+  background:
+    "color-mix(in srgb, var(--md-sys-color-on-surface) 6%, transparent)",
 });
 
 const gameIcon = css({

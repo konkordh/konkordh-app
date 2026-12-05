@@ -1,6 +1,6 @@
 import { type JSX, Show, createSignal, onCleanup } from "solid-js";
 
-import type { File as StoatFile } from "stoat.js";
+import type { File as StoatFile } from "@stoat/lib";
 import { css } from "styled-system/css";
 
 import { Button } from "@revolt/ui";

@@ -174,6 +174,58 @@ export default function Sounds() {
               <Trans>Message Sent</Trans>
             </CategoryButton>
           </Show>
+          {/* Konkord: calls in DMs and group conversations */}
+          <CategoryButton
+            action={<Checkbox checked={sounds.enabled("ringtoneIncoming")} />}
+            onClick={() => sounds.toggle("ringtoneIncoming")}
+            icon="blank"
+          >
+            <Content>
+              <Trans>Someone calls you</Trans>
+              <IconButton
+                onPress={() => soundController.playRing("in")}
+                use:floating={{
+                  tooltip: {
+                    placement: "top",
+                    content: playSoundString,
+                  },
+                }}
+              >
+                <Symbol
+                  color={"var(--md-sys-color-on-secondary-container)"}
+                  size={18}
+                >
+                  volume_up
+                </Symbol>
+              </IconButton>
+            </Content>
+          </CategoryButton>
+          {/* Konkord: calls in DMs and group conversations */}
+          <CategoryButton
+            action={<Checkbox checked={sounds.enabled("ringtoneOutgoing")} />}
+            onClick={() => sounds.toggle("ringtoneOutgoing")}
+            icon="blank"
+          >
+            <Content>
+              <Trans>Calling someone</Trans>
+              <IconButton
+                onPress={() => soundController.playRing("out")}
+                use:floating={{
+                  tooltip: {
+                    placement: "top",
+                    content: playSoundString,
+                  },
+                }}
+              >
+                <Symbol
+                  color={"var(--md-sys-color-on-secondary-container)"}
+                  size={18}
+                >
+                  volume_up
+                </Symbol>
+              </IconButton>
+            </Content>
+          </CategoryButton>
           <CategoryButton
             action={<Checkbox checked={sounds.enabled("userJoinVoice")} />}
             onClick={() => sounds.toggle("userJoinVoice")}

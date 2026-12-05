@@ -2,7 +2,7 @@ import { JSX, Show, createResource } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
 import { useNavigate } from "@solidjs/router";
-import { PublicBot, ServerMember, User } from "stoat.js";
+import { PublicBot, ServerMember, User } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { UserContextMenu } from "@revolt/app";
@@ -153,8 +153,12 @@ const Actions = styled("div", {
     },
     // Konkord: on a phone a row below the name (ProfileBanner's Under), the
     // hint on its own line above the buttons (it was squeezed into a column)
+    // (Under is no box there: the buttons keep their own place over the
+    // profile effect and frame)
     _phone: {
       order: 2,
+      position: "relative",
+      zIndex: 4,
       flexWrap: "wrap",
       rowGap: "var(--gap-sm)",
       padding: "var(--gap-sm) var(--gap-md) 0",

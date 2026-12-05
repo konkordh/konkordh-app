@@ -1,5 +1,5 @@
-import { createFlipGuard } from "./flipGuard";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { createFlipGuard } from "./flipGuard";
 
 import { createResizeObserver } from "@solid-primitives/resize-observer";
 

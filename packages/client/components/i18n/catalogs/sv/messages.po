@@ -42,30 +42,10 @@ msgstr "dddd [vid] LT"
 msgid "(changes are being saved…)"
 msgstr "(ändringarna sparas...)"
 
-#: components/ui/components/features/messaging/elements/Container.tsx
-msgid "(edited)"
-msgstr ""
-
-#: components/app/interface/desktop/Titlebar.tsx
-msgid "(reconnect now)"
-msgstr ""
-
 #. placeholder {0}: props.count
 #: components/ui/components/features/messaging/elements/BlockedMessage.tsx
 msgid "{0, plural, one {# blocked message} other {# blocked messages}}"
 msgstr "{0, plural, one {# blockerat meddelande} other {# blockerade meddelanden}}"
-
-#. placeholder {0}: onlineMembers()
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "{0, plural, one {# member online} other {# members online}}"
-msgstr ""
-
-#. placeholder {0}: props.channel.recipientIds.size
-#. placeholder {0}: query.data instanceof ServerPublicInvite ? query.data.memberCount : 0
-#: components/ui/components/features/messaging/elements/Invite.tsx
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "{0, plural, one {# member} other {# members}}"
-msgstr ""
 
 #~ msgid "{0, plural, one {# Member} other {# Members}}"
 #~ msgstr ""
@@ -95,14 +75,6 @@ msgstr "{0} ändrade beskrivningen av kanalen"
 #: components/client/NotificationsWorker.tsx
 msgid "{0} changed the channel icon"
 msgstr "{0} ändrade kanalens ikon"
-
-#. placeholder {0}: order.days
-#. placeholder {0}: plan.days
-#. placeholder {1}: money(order.cents)
-#. placeholder {1}: money(plan.cents)
-#: components/app/interface/settings/user/Vip.tsx
-msgid "{0} days · {1}"
-msgstr ""
 
 #. placeholder {0}: name(held)
 #. placeholder {0}: name(id)
@@ -153,12 +125,7 @@ msgstr "{0} gjorde {1} till den nya ägaren av gruppen"
 
 #. placeholder {0}: onlineMembers()
 #: src/interface/channels/text/MemberSidebar.tsx
-#~ msgid "{0} members online"
-#~ msgstr ""
-
-#. placeholder {0}: DIFFICULTIES[difficulty].mines
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "{0} mines"
+msgid "{0} members online"
 msgstr ""
 
 #. placeholder {0}: name(id)
@@ -168,19 +135,9 @@ msgstr ""
 msgid "{0} moved to position {1} of {2}"
 msgstr ""
 
-#. placeholder {0}: props.viewers
-#: components/ui/components/features/voice/callCard/WatchControls.tsx
-msgid "{0} people watching"
-msgstr ""
-
 #. placeholder {0}: name(id)
 #: src/interface/navigation/servers/railDrag.ts
 msgid "{0} picked up, use the arrow keys to move it and space to drop it"
-msgstr ""
-
-#. placeholder {0}: p().count
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "{0} pieces"
 msgstr ""
 
 #. placeholder {0}: (message.systemMessage as MessagePinnedSystemMessage).by?.username
@@ -220,11 +177,6 @@ msgstr "{0} sparkades ut"
 msgid "{0} was removed by {1}"
 msgstr "{0} togs bort av {1}"
 
-#. placeholder {0}: props.ids.length
-#: components/ui/components/features/voice/callCard/WatchControls.tsx
-msgid "{0} watching"
-msgstr ""
-
 #. placeholder {0}: props.member.user?.username
 #: components/modal/modals/TimeoutMember.tsx
 msgid "{0} will not be able to interact with the server until the timeout expires."
@@ -253,18 +205,6 @@ msgstr ""
 
 #: components/modal/modals/QuickSwitch.tsx
 msgid "{channel}, in server {serverName}"
-msgstr ""
-
-#: src/interface/home/Activity.tsx
-msgid "{count} players"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "{friends} friends online"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "{games} playing now"
 msgstr ""
 
 #~ msgid "{h} hours"
@@ -305,32 +245,16 @@ msgid "<0/> has been removed by <1/>"
 msgstr "<0/> har tagits bort utav <1/>"
 
 #: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "<0/> is gone for now. Bye! 👋"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "<0/> joined the party! 🎉"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-#~ msgid "<0/> joined the server"
-#~ msgstr "<0/> gick med i servern"
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "<0/> just arrived. Say hi!"
-msgstr ""
+msgid "<0/> joined the server"
+msgstr "<0/> gick med i servern"
 
 #: components/ui/components/features/messaging/elements/SystemMessage.tsx
 msgid "<0/> left the group"
 msgstr "<0/> lämnade gruppen"
 
 #: components/ui/components/features/messaging/elements/SystemMessage.tsx
-#~ msgid "<0/> left the server"
-#~ msgstr "<0/> lämnade servern"
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "<0/> left the server. See you next time!"
-msgstr ""
+msgid "<0/> left the server"
+msgstr "<0/> lämnade servern"
 
 #: components/ui/components/features/messaging/elements/SystemMessage.tsx
 msgid "<0/> pinned <1/>"
@@ -372,10 +296,6 @@ msgstr "<0>Var försiktig!</0><1/>Detta kan vara en missledande länk:"
 #~ msgid "1 day"
 #~ msgstr ""
 
-#: src/interface/home/Blocks.tsx
-msgid "1 friend online"
-msgstr ""
-
 #~ msgid "1 hour"
 #~ msgstr ""
 
@@ -385,14 +305,6 @@ msgstr ""
 #: components/ui/components/features/messaging/elements/Reactions.tsx
 msgid "1 person reacted"
 msgstr "1 person har reagerat"
-
-#: components/ui/components/features/voice/callCard/WatchControls.tsx
-msgid "1 person watching"
-msgstr ""
-
-#: src/interface/home/Activity.tsx
-msgid "1 player"
-msgstr ""
 
 #~ msgid "1 second"
 #~ msgstr ""
@@ -439,10 +351,6 @@ msgstr "24 timmar"
 #~ msgid "7 days"
 #~ msgstr ""
 
-#: components/rtc/ForceUpdate.tsx
-msgid "A new version of Konkordh is ready."
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Able to access channels on this server"
 msgstr "Kan komma åt kanaler på den här servern"
@@ -460,40 +368,24 @@ msgstr "Kan tala i röstsamtal"
 #~ msgstr "Om"
 
 #: components/modal/modals/SignOutSessions.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameNotices.tsx
 msgid "Accept"
 msgstr "Acceptera"
 
 #: components/app/menus/UserContextMenu.tsx
-#: components/ui/components/features/profiles/ProfileActions.tsx
-#: src/interface/Friends.tsx
 msgid "Accept friend request"
 msgstr "Acceptera vänförfrågan"
-
-#: components/auth/src/flows/FlowDelete.tsx
-msgid "Account has been queued for deletion!"
-msgstr ""
 
 #: components/modal/modals/PolicyChange.tsx
 msgid "Acknowledge"
 msgstr "Bekräfta"
 
-#: src/interface/home/Activity.tsx
-msgid "Active Now"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Active Now (side panel)"
-msgstr ""
-
 #: components/modal/modals/AddBot.tsx
 #: components/modal/modals/AddMembersToGroup.tsx
-#: src/interface/home/Blocks.tsx
 msgid "Add"
 msgstr "Lägg till"
 
 #: components/modal/modals/AddFriend.tsx
+#: src/interface/Friends.tsx
 msgid "Add a new friend"
 msgstr "Lägg till ny vän"
 
@@ -510,14 +402,8 @@ msgid "Add Bot"
 msgstr "Lägg till bot"
 
 #: components/app/menus/UserContextMenu.tsx
-#: components/ui/components/features/profiles/ProfileActions.tsx
 msgid "Add friend"
 msgstr "Lägg till vän"
-
-#: src/interface/Friends.tsx
-#: src/interface/Home.tsx
-msgid "Add Friend"
-msgstr ""
 
 #: components/modal/modals/AddMembersToGroup.tsx
 #: src/interface/channels/ChannelHeader.tsx
@@ -528,7 +414,6 @@ msgstr "Lägg till vänner i gruppen"
 msgid "Add new members to the group"
 msgstr "Lägg till nya medlemmar i gruppen"
 
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
 msgid "Add status text"
 msgstr "Lägg till statustext"
@@ -555,23 +440,9 @@ msgstr "Avancerat"
 #~ msgid "Affects all roles and users"
 #~ msgstr "Påverkar alla roller och användare"
 
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-msgid "AI max"
-msgstr ""
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "AI max (DPDFNet2)"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
 #: src/interface/Friends.tsx
 msgid "All"
 msgstr "Alla"
-
-#: src/interface/Friends.tsx
-msgid "All Friends"
-msgstr ""
 
 #: components/app/menus/ServerContextMenu.tsx
 #: components/app/menus/shared/NotificationContextMenu.tsx
@@ -611,12 +482,12 @@ msgid "Already have an account?"
 msgstr ""
 
 #: components/markdown/plugins/customEmoji.tsx
-msgid "Alt+Click to yoink"
+msgid "Alt+Click to favourite"
 msgstr ""
 
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Alt+F4 closes Konkordh, the X keeps it in the tray."
-msgstr ""
+#: components/markdown/plugins/customEmoji.tsx
+#~ msgid "Alt+Click to yoink"
+#~ msgstr ""
 
 #: components/app/interface/settings/user/voice/ScreenShareOptions.tsx
 msgid "Always Ask for Screen Share Quality"
@@ -639,14 +510,6 @@ msgstr "Ett fel uppstod."
 #: components/i18n/errors.tsx
 msgid "An internal error occurred. ({0})"
 msgstr "Ett internt fel uppstod. ({0})"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "and"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/ColourChoice.tsx
-msgid "Any colour"
-msgstr ""
 
 #: components/app/interface/settings/user/Sync.tsx
 #: components/app/interface/settings/UserSettings.tsx
@@ -687,14 +550,6 @@ msgstr ""
 msgid "Are you sure you want to unpin this message?"
 msgstr "Är du säker på att du vill ta bort fastnålningen av det här meddelandet?"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Ask to play"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Asked to play"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Assign lower-ranked roles to lower-ranking members"
 msgstr "Tilldela lägre rankade roller till lägre rankade medlemmar"
@@ -703,40 +558,23 @@ msgstr "Tilldela lägre rankade roller till lägre rankade medlemmar"
 msgid "Assign Roles"
 msgstr "Tilldela Roller"
 
-#: src/interface/channels/text/Composition.tsx
-msgid "Attach file"
-msgstr ""
-
 #: components/modal/modals/ScreenShareSettings.tsx
 msgid "Audio disabled by browser"
 msgstr "Ljudet är avstängt av webbläsaren"
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Aurora"
-msgstr ""
 
 #: components/app/interface/settings/user/Account.tsx
 #: components/modal/modals/MFAFlow.tsx
 msgid "Authenticator App"
 msgstr "Autentiseringsapp"
 
-#: components/app/interface/settings/user/appearance/ColourChoice.tsx
-msgid "Automatic"
-msgstr ""
-
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
 msgid "Automatic Gain Control"
 msgstr "Automatisk förstärkningsreglering"
 
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
-#~ msgid "Avatar"
-#~ msgstr "Avatar"
+msgid "Avatar"
+msgstr "Avatar"
 
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Avatar decoration"
-msgstr ""
-
-#: components/app/interface/settings/_layout/Content.tsx
 #: components/app/interface/settings/user/_AccountCard.tsx
 #: components/auth/src/flows/FlowCheck.tsx
 #: components/auth/src/flows/FlowCreate.tsx
@@ -744,32 +582,6 @@ msgstr ""
 #: src/interface/channels/AgeGate.tsx
 msgid "Back"
 msgstr "Tillbaka"
-
-#: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
-msgid "Back to categories"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: src/interface/home/Blocks.tsx
-msgid "Back to the call"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Back to the default colours and background"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Back to the default fonts, sizes and corners"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Background colour"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Background gradient"
-msgstr ""
 
 #: components/ui/components/features/profiles/ProfileBadges.tsx
 msgid "Badges"
@@ -817,18 +629,6 @@ msgstr "Banner"
 msgid "Bans"
 msgstr "Bannlysningar"
 
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Basic"
-msgstr ""
-
-#: components/ui/components/features/profiles/ProfileBio.tsx
-msgid "Bio"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Black (OLED)"
-msgstr ""
-
 #: components/app/menus/UserContextMenu.tsx
 msgid "Block user"
 msgstr "Blockera användare"
@@ -841,20 +641,11 @@ msgstr "Blockerade"
 msgid "Blocked User"
 msgstr "Blockerad användare"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Boom! A mine went off."
-msgstr ""
-
 #: components/app/interface/channels/text/Message.tsx
 msgid "Bot"
 msgstr "Bot"
 
-#: components/modal/modals/AddBot.tsx
-msgid "Bots are not verified by Stoat."
-msgstr ""
-
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
 msgid "Browser"
 msgstr "Webbläsare"
 
@@ -866,23 +657,14 @@ msgstr "Ekoannullering i webbläsaren"
 #~ msgstr ""
 
 #: components/app/interface/settings/user/Feedback.tsx
-#~ msgid "Bug Tracker"
-#~ msgstr "Buggspårare"
+msgid "Bug Tracker"
+msgstr "Buggspårare"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 msgid "Busy"
 msgstr "Upptagen"
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Buttons and highlights"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Buying is not available for this account. Talk to us in the Konkordh group."
-msgstr ""
 
 #: components/modal/modals/CreateBot.tsx
 #~ msgid "By creating this bot, you agree to the <0>Acceptable Use Policy</0>."
@@ -906,16 +688,6 @@ msgstr "Koppla förbi Långsamt läge"
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Bypasses slowmode in channels"
-msgstr ""
-
-#. placeholder {0}: Math.floor(minutes / 60)
-#. placeholder {1}: minutes % 60
-#: components/ui/components/features/voice/callCard/VoiceCallCardPreview.tsx
-msgid "Call active for {0} h {1} min"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardPreview.tsx
-msgid "Call active for {minutes} min"
 msgstr ""
 
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
@@ -967,8 +739,6 @@ msgid "Cancel discover request"
 msgstr ""
 
 #: components/app/menus/UserContextMenu.tsx
-#: components/ui/components/features/profiles/ProfileActions.tsx
-#: src/interface/Friends.tsx
 msgid "Cancel friend request"
 msgstr "Avbryt vänförfrågan"
 
@@ -987,10 +757,6 @@ msgstr "Kan inte ta bort konto förrän servrar är borttagna eller flyttade"
 #: components/i18n/errors.tsx
 msgid "Cannot edit this message."
 msgstr "Kan inte redigera detta meddelande."
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Cells opened"
-msgstr ""
 
 #: components/modal/modals/EditBotUsername.tsx
 #: components/modal/modals/EditEmoji.tsx
@@ -1054,12 +820,8 @@ msgid "Change Username"
 msgstr "Byt användarnamn"
 
 #: components/app/interface/settings/user/profile/EditProfile.tsx
-#~ msgid "Change your profile per-server"
-#~ msgstr "Ändra din profil per server"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Changed your mind within 7 days of paying and haven't shared your screen with the VIP yet? You can get your money back here, once per person. Otherwise, talk to us in #ajuda."
-msgstr ""
+msgid "Change your profile per-server"
+msgstr "Ändra din profil per server"
 
 #~ msgid "Changelog"
 #~ msgstr ""
@@ -1130,10 +892,6 @@ msgstr ""
 msgid "Choose username"
 msgstr "Välj användarnamn"
 
-#: src/interface/home/Blocks.tsx
-msgid "Choose what shows up and in which order. It is saved with your account."
-msgstr ""
-
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Circular"
 msgstr ""
@@ -1142,53 +900,16 @@ msgstr ""
 msgid "Clear status"
 msgstr "Rensa status"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Cleared"
-msgstr ""
-
-#. placeholder {0}: clock(playTime(board()))
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Cleared in {0}!"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "click again to confirm: the money goes back and the days go away"
-msgstr ""
-
 #: components/modal/modals/PolicyChange.tsx
 msgid "Click on the items below to learn more about different changes!"
 msgstr "Klicka på alternativen nedan för att läsa mer om olika förändringar!"
 
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
-#~ msgid "Click the star on gifs to stash them here."
-#~ msgstr ""
-
-#: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
 msgid "Click the star on GIFs to stash them here."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "click to ask for a refund"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-#~ msgid "click to ask for a refund in #ajuda"
-#~ msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "click to ask for it in #ajuda"
-msgstr ""
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Click to choose another key"
 msgstr ""
 
 #: components/ui/components/features/profiles/ProfileBanner.tsx
 msgid "Click to copy username"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Click to go back to the call"
 msgstr ""
 
 #: src/interface/channels/ChannelHeader.tsx
@@ -1198,10 +919,6 @@ msgstr "Klicka för att visa fullständig beskrivning"
 #: components/ui/components/utils/Spoiler.tsx
 msgid "Click to show spoiler"
 msgstr "Klicka för att visa spoilern"
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Click Watch on someone's stream to see it, the eye shows who is watching."
-msgstr ""
 
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Client Settings"
@@ -1215,7 +932,6 @@ msgstr "Klientinställningar"
 #: components/modal/modals/CreateCategory.tsx
 #: components/modal/modals/CreateChannel.tsx
 #: components/modal/modals/CreateGroup.tsx
-#: components/modal/modals/CreateInvite.tsx
 #: components/modal/modals/CreateRole.tsx
 #: components/modal/modals/CreateServer.tsx
 #: components/modal/modals/CreateWebhook.tsx
@@ -1235,13 +951,8 @@ msgstr "Klientinställningar"
 #: components/modal/modals/UserProfileMutualFriends.tsx
 #: components/modal/modals/UserProfileMutualGroups.tsx
 #: components/modal/modals/UserProfileRoles.tsx
-#: src/interface/home/Activity.tsx
 msgid "Close"
 msgstr "Stäng"
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-msgid "Close call chat"
-msgstr ""
 
 #: components/app/menus/UserContextMenu.tsx
 msgid "Close chat"
@@ -1252,33 +963,17 @@ msgstr "Stäng chatten"
 msgid "Close conversation with {0}?"
 msgstr "Stäng konversationen med {0}?"
 
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-msgid "Closes the microphone a moment after you stop talking, so leftover hiss doesn't come through between words."
-msgstr ""
-
 #: components/modal/modals/JoinServer.tsx
 msgid "Code"
 msgstr "Kod"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-#~ msgid "Collapse call window"
-#~ msgstr ""
-
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Colourful"
+msgid "Collapse call window"
 msgstr ""
 
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Colours"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Coming soon! 👀"
 msgstr "Kommer snart! 👀"
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Compact messages (one line each: time, name and text, no picture)"
-msgstr ""
 
 #: components/app/interface/settings/user/Account.tsx
 msgid "Configure a way to get back into your account in case your 2FA is lost"
@@ -1298,10 +993,6 @@ msgstr "Bekräfta"
 msgid "Confirm action"
 msgstr "Bekräfta åtgärd"
 
-#: components/auth/src/flows/FlowCheck.tsx
-msgid "Confirm and sign in"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Connect"
 msgstr "Anslut"
@@ -1318,15 +1009,6 @@ msgstr "Ansluten"
 msgid "Connecting"
 msgstr "Ansluter"
 
-#: components/app/interface/desktop/Titlebar.tsx
-#: components/ui/components/features/voice/VoiceStatusPanel.tsx
-msgid "Connecting…"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "Connection lost"
-msgstr ""
-
 #. placeholder {0}: props.discoverable instanceof Bot ? "bot" : "server"
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Contact support to remove this {0} from discover"
@@ -1338,7 +1020,6 @@ msgstr "Innehåll bryter mot en eller flera lagar"
 
 #: components/modal/modals/LinkWarning.tsx
 #: components/modal/modals/MFAEnableTOTP.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
 msgid "Continue"
 msgstr "Fortsätt"
 
@@ -1349,15 +1030,6 @@ msgstr "Fortsätt i webbläsare"
 #: components/auth/src/flows/FlowVerify.tsx
 msgid "Continue to app"
 msgstr "Fortsätt till app"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Continue without them"
-msgstr ""
-
-#. placeholder {0}: takeOverIn()
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Continue without them ({0})"
-msgstr ""
 
 #: components/app/interface/settings/user/Language.tsx
 msgid "Contribute a language"
@@ -1454,48 +1126,16 @@ msgstr "Kopiera användar-ID"
 msgid "Copy webhook URL"
 msgstr "Kopiera webhookadress"
 
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Corner glow"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Corner roundness"
-msgstr ""
-
 #: components/i18n/errors.tsx
 msgid "Could not find what you requested."
 msgstr "Kunde inte hitta det du efterfrågade."
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Couldn't ask for the refund. Try again in a moment."
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Couldn't change it. Try again in a moment."
-msgstr ""
-
-#: components/modal/modals/CreateInvite.tsx
-msgid "Couldn't copy the link."
-msgstr ""
 
 #: components/instance/index.tsx
 msgid "Couldn't fetch Stoat configuration from {hStr}."
 msgstr ""
 
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Couldn't load the customizations. Try again in a moment."
-msgstr ""
-
 #: components/ui/components/design/ImageCropper.tsx
 msgid "Couldn't load this image."
-msgstr ""
-
-#: src/interface/navigation/channels/ServerSidebar.tsx
-msgid "Couldn't move them now. Try again."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Couldn't start the payment. Try again in a moment."
 msgstr ""
 
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
@@ -1503,7 +1143,6 @@ msgstr ""
 #: components/modal/modals/CreateCategory.tsx
 #: components/modal/modals/CreateChannel.tsx
 #: components/modal/modals/CreateGroup.tsx
-#: components/modal/modals/CreateOrJoinServer.tsx
 #: components/modal/modals/CreateRole.tsx
 #: components/modal/modals/CreateServer.tsx
 #: components/modal/modals/CreateWebhook.tsx
@@ -1517,7 +1156,6 @@ msgstr "Skapa en kanal innan du bjuder in andra!"
 #~ msgid "Create a group"
 #~ msgstr "Skapa en grupp"
 
-#: components/modal/modals/CreateGroupOrServer.tsx
 #: src/interface/Home.tsx
 msgid "Create a group or server"
 msgstr "Skapa en grupp eller server"
@@ -1583,18 +1221,12 @@ msgid "Create invite"
 msgstr "Skapa inbjudan"
 
 #: components/modal/modals/CreateInvite.tsx
-#: src/interface/navigation/channels/ServerSidebar.tsx
 msgid "Create Invite"
 msgstr "Skapa inbjudning"
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Create invites for others to use"
 msgstr "Skapa inbjudning för andra att använda"
-
-#: components/modal/modals/CreateOrJoinServer.tsx
-#: src/interface/navigation/servers/ServerList.tsx
-msgid "Create or join a server"
-msgstr ""
 
 #: components/modal/modals/CreateRole.tsx
 msgid "Create Role"
@@ -1668,7 +1300,6 @@ msgid "Current Session"
 msgstr "Aktuell session"
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
 msgid "Custom"
 msgstr ""
 
@@ -1688,30 +1319,10 @@ msgstr "Anpassad fönsterram"
 msgid "Customisation"
 msgstr "Anpassning"
 
-#: src/interface/home/Blocks.tsx
-msgid "Customise"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Customise the Home page"
-msgstr ""
-
-#: components/app/interface/settings/UserSettings.tsx
-msgid "Customization"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-#~ msgid "Customizations move only under the mouse (lighter, for slower PCs)"
-#~ msgstr ""
-
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Dark"
 msgstr "Mörkt"
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Dark mode background"
-msgstr ""
 
 #. placeholder {0}: err.location
 #: components/i18n/errors.tsx
@@ -1723,8 +1334,7 @@ msgid "Date format"
 msgstr "Datumformat"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-#: src/interface/navigation/UserBar.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Deafen"
 msgstr "Dämpa"
 
@@ -1736,16 +1346,6 @@ msgstr "Döva lägre rankade medlemmar i röstsamtal"
 msgid "Deafen Members"
 msgstr "Döva medlemmar"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Decline"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Declined"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 #: components/app/menus/shared/NotificationContextMenu.tsx
 #: components/ui/components/design/ColourPicker.tsx
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
@@ -1788,7 +1388,6 @@ msgid "Delete {0}?"
 msgstr "Radera {0}?"
 
 #: components/app/interface/settings/user/Account.tsx
-#: components/auth/src/flows/FlowDelete.tsx
 msgid "Delete Account"
 msgstr "Radera konto"
 
@@ -1847,14 +1446,6 @@ msgstr "Radera server"
 msgid "Delete session"
 msgstr ""
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Delete this game"
-msgstr ""
-
-#: components/app/interface/settings/channel/webhooks/ViewWebhook.tsx
-msgid "Delete webhook"
-msgstr ""
-
 #: components/modal/modals/DeleteEmoji.tsx
 msgid "Deleting this emoji will disallow future use. All past uses will remain."
 msgstr ""
@@ -1872,27 +1463,6 @@ msgstr "Skrivbord"
 msgid "Developer Documentation"
 msgstr "Utvecklardokumentation"
 
-#: components/app/interface/desktop/Titlebar.tsx
-msgid "Device is offline"
-msgstr ""
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Did you know?"
-msgstr ""
-
-#: src/interface/navigation/channels/HomeSidebar.tsx
-#: src/interface/navigation/servers/ServerList.tsx
-msgid "Direct Messages"
-msgstr ""
-
-#: components/app/interface/settings/user/voice/ScreenShareOptions.tsx
-msgid "Direct streaming (peer to peer)"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Direction"
-msgstr ""
-
 #: components/app/interface/settings/user/Account.tsx
 msgid "Disable Account"
 msgstr "Inaktivera Konto"
@@ -1903,11 +1473,9 @@ msgstr "Inaktivera engångsautentisering med lösenord"
 
 #: components/app/interface/settings/server/Overview.tsx
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
 msgid "Disabled"
 msgstr "Inaktiverad"
 
-#: components/app/interface/desktop/Titlebar.tsx
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
 msgid "Disconnected"
 msgstr "Frånkopplad"
@@ -1918,13 +1486,12 @@ msgstr "Discord-RPC"
 
 #: components/app/interface/settings/ServerSettings.tsx
 #: components/app/interface/settings/shared/Discoverable.tsx
-#: src/interface/navigation/servers/ServerList.tsx
 msgid "Discover"
 msgstr ""
 
 #: src/interface/Home.tsx
-#~ msgid "Discover Stoat"
-#~ msgstr "Utforska Stoat"
+msgid "Discover Stoat"
+msgstr "Utforska Stoat"
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Display & Text"
@@ -1938,14 +1505,7 @@ msgstr "Visningsnamn"
 msgid "Display users with this role separately in the member list"
 msgstr ""
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Disputed"
-msgstr ""
-
-#: src/interface/Friends.tsx
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Do Not Disturb"
 msgstr "Stör ej"
 
@@ -1964,10 +1524,6 @@ msgstr "Fråga mig inte igen om "
 msgid "Don't delete messages"
 msgstr ""
 
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "Don't group by role"
-msgstr ""
-
 #: components/modal/modals/LeaveServer.tsx
 msgid "Don't notify others that you've left"
 msgstr "Meddela inte andra att du har lämnat"
@@ -1977,19 +1533,18 @@ msgid "Don't show this again"
 msgstr ""
 
 #: components/app/interface/settings/UserSettings.tsx
-#~ msgid "Donate"
-#~ msgstr "Donera"
+msgid "Donate"
+msgstr "Donera"
 
 #: src/interface/Home.tsx
-#~ msgid "Donate to Stoat"
-#~ msgstr "Donera till Stoat"
+msgid "Donate to Stoat"
+msgstr "Donera till Stoat"
 
 #: components/ui/components/features/profiles/ProfileBadges.tsx
 msgid "Donated to Stoat"
 msgstr "Donerat till Stoat"
 
 #: components/modal/modals/MFARecovery.tsx
-#: src/interface/home/Blocks.tsx
 msgid "Done"
 msgstr "Klart"
 
@@ -2001,32 +1556,12 @@ msgstr ""
 msgid "Download for desktop"
 msgstr ""
 
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-msgid "DPDFNet2: the best quality, uses more CPU. Switches to Light by itself if the computer can't keep up"
-msgstr ""
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Drag the stream window anywhere, it stays where you drop it."
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Drag to move · click to go back to the call"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Drag to resize"
-msgstr ""
-
 #: components/modal/modals/ReportContent.tsx
 msgid "Drugs or illegal goods"
 msgstr "Droger eller olagliga varor"
 
 #: components/modal/modals/TimeoutMember.tsx
 msgid "Duration"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Easy"
 msgstr ""
 
 #. placeholder {0}: props.member.displayName
@@ -2042,21 +1577,9 @@ msgstr "Redigera och radera kanal"
 msgid "Edit any permissions on the server"
 msgstr "Redigera alla behörigheter för servern"
 
-#: src/interface/navigation/channels/ServerSidebar.tsx
-msgid "Edit Channel"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Edit channel-specific role and default permissions"
 msgstr "Redigera kanalspecifik roll och standardbehörigheter"
-
-#: components/app/interface/settings/server/Overview.tsx
-msgid "Edit current icon"
-msgstr ""
-
-#: components/app/interface/settings/user/profile/UserProfileEditor.tsx
-#~ msgid "Edit current photo"
-#~ msgstr ""
 
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
 msgid "Edit Emoji"
@@ -2068,8 +1591,8 @@ msgid "Edit folder"
 msgstr ""
 
 #: components/app/interface/settings/user/profile/EditProfile.tsx
-#~ msgid "Edit Global Profile"
-#~ msgstr "Redigera global profil"
+msgid "Edit Global Profile"
+msgstr "Redigera global profil"
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Edit group name and description"
@@ -2115,8 +1638,6 @@ msgid "Email"
 msgstr "E-post"
 
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
-#: components/ui/components/features/messaging/composition/picker/CompositionMediaPicker.tsx
-#: src/interface/channels/text/Composition.tsx
 msgid "Emoji"
 msgstr ""
 
@@ -2158,37 +1679,16 @@ msgid "Encountered a problem while saving previous session."
 msgstr ""
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
-#: components/ui/components/features/voice/VoiceStatusPanel.tsx
 msgid "End call"
 msgstr "Avsluta samtal"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "End it?"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "End match"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "End the match"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "End the match for everyone"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "ended the match"
-msgstr ""
+#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
+msgid "Enhanced"
+msgstr "Förstärkt"
 
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#~ msgid "Enhanced"
-#~ msgstr "Förstärkt"
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#~ msgid "Enhanced (RNNoise)"
-#~ msgstr "Förstärkt (RNNoise)"
+msgid "Enhanced (RNNoise)"
+msgstr "Förstärkt (RNNoise)"
 
 #: components/modal/modals/RenameSession.tsx
 msgid "Enter a new name for this session"
@@ -2229,36 +1729,12 @@ msgstr ""
 msgid "Enter your preferred username."
 msgstr "Skriv in önskat användarnamn."
 
-#: components/auth/src/flows/FlowDelete.tsx
-msgid "Error occurred, please email support."
-msgstr ""
-
-#: components/app/interface/channels/text/EditMessage.tsx
-msgid "escape to <0>cancel</0> · enter to <1>save</1>"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
 #: components/app/interface/settings/ChannelSettings.tsx
 #: components/app/interface/settings/server/roles/ServerRoleOverview.tsx
 #: components/app/interface/settings/ServerSettings.tsx
 msgid "Everyone"
 msgstr "Allihopa"
-
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "Excellent connection"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-msgid "Exit full screen"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Expired"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Exploded"
-msgstr ""
 
 #: components/modal/modals/LinkWarning.tsx
 msgid "External links can be dangerous!"
@@ -2298,17 +1774,11 @@ msgstr ""
 
 #: components/app/menus/MessageContextMenu.tsx
 #: components/ui/components/utils/GifEmbed.tsx
-#~ msgid "Favourite Gif"
-#~ msgstr ""
-
-#: components/app/menus/MessageContextMenu.tsx
-#: components/ui/components/utils/GifEmbed.tsx
 msgid "Favourite GIF"
 msgstr ""
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
-#: src/interface/home/Blocks.tsx
 msgid "Favourites"
 msgstr ""
 
@@ -2323,33 +1793,17 @@ msgid "File must be smaller than {0}"
 msgstr ""
 
 #: src/interface/Home.tsx
-#~ msgid "Find a community based on your hobbies or interests."
-#~ msgstr "Hitta en gemenskap baserat på dina hobbyer eller intressen."
-
-#: src/interface/navigation/servers/ServerList.tsx
-msgid "Find new servers to join"
-msgstr ""
+msgid "Find a community based on your hobbies or interests."
+msgstr "Hitta en gemenskap baserat på dina hobbyer eller intressen."
 
 #: components/auth/src/flows/FlowHome.tsx
 #~ msgid "Find your com<0/>munity,<1/>connect with the world."
 #~ msgstr "Hitta din com<0/>munity,<1/>få kontakt med världen."
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Flag mode (for touch screens)"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Flag mode on: taps place flags"
-msgstr ""
-
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
-#: src/interface/Friends.tsx
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Focus"
 msgstr "Fokus"
 
@@ -2390,42 +1844,14 @@ msgstr "I 8 timmar"
 msgid "Forgot password?"
 msgstr ""
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Free for everyone while Konkordh is launching."
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Free for now"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Free for now: wear whatever you like. When the shop opens, what you are wearing at that moment stays yours; others will be sold."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Free plan"
-msgstr ""
-
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Frequently Used"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Friend"
 msgstr ""
 
 #: src/interface/Friends.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 msgid "Friends"
 msgstr "Vänner"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Friends don't need it"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "From"
-msgstr ""
 
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "from "
@@ -2434,23 +1860,6 @@ msgstr "från "
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Fruit Salad"
 msgstr "Fruktsallad"
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-msgid "Full screen"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Games"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Games are only found by the computer app."
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "gave up"
-msgstr ""
 
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "Generate a new token if it gets lost or compromised"
@@ -2485,10 +1894,6 @@ msgstr ""
 msgid "Get the desktop app for Windows, macOS and Linux and keep your conversations one click away."
 msgstr ""
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Get VIP"
-msgstr ""
-
 #: components/app/menus/shared/GifboxContextMenu.tsx
 msgid "Gifbox Admin Panel"
 msgstr ""
@@ -2497,38 +1902,17 @@ msgstr ""
 msgid "Gifbox is our own GIF service, so you can keep sharing GIFs right here on Stoat."
 msgstr ""
 
-#: components/ui/components/features/messaging/composition/picker/CompositionMediaPicker.tsx
-#: src/interface/channels/text/Composition.tsx
-msgid "GIFs"
-msgstr ""
-
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
 msgid "GIFs are now powered by Gifbox"
 msgstr ""
 
 #: src/interface/Home.tsx
-#~ msgid "Give feedback on Stoat"
-#~ msgstr "Ge feedback om Stoat"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Give up"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Give up?"
-msgstr ""
+msgid "Give feedback on Stoat"
+msgstr "Ge feedback om Stoat"
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Give us some detail"
 msgstr "Ge oss lite detaljer"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Given back"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "Glad you're here, <0/>! 👋"
-msgstr ""
 
 #: components/modal/modals/ScreenSharePicker.tsx
 #: components/modal/modals/ScreenShareSettings.tsx
@@ -2548,8 +1932,8 @@ msgstr "Gå till kontoinställningar för att ändra ditt användarnamn"
 
 #: components/app/interface/settings/user/Feedback.tsx
 #: src/interface/Home.tsx
-#~ msgid "Go to the Stoat Lounge"
-#~ msgstr "Besök Stoat Lounge"
+msgid "Go to the Stoat Lounge"
+msgstr "Besök Stoat Lounge"
 
 #~ msgid "Go to the testers server"
 #~ msgstr "Gå till vår testserver"
@@ -2557,26 +1941,6 @@ msgstr "Gå till kontoinställningar för att ändra ditt användarnamn"
 #: components/modal/modals/Onboarding.tsx
 msgid "Good"
 msgstr "Bra"
-
-#: src/interface/home/Blocks.tsx
-msgid "Good afternoon, {name}"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "Good connection"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Good evening, {name}"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Good morning, {name}"
-msgstr ""
-
-#: components/app/interface/settings/server/Overview.tsx
-msgid "Goodbye messages (member left)"
-msgstr ""
 
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
 msgid "Got a better GIF? Share it with everyone on Gifbox."
@@ -2586,35 +1950,15 @@ msgstr ""
 msgid "Got it"
 msgstr "Uppfattat"
 
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Gradients"
-msgstr ""
-
 #. placeholder {0}: countBits(props.context.rolePermissions![role.id].a)
 #. placeholder {1}: countBits(props.context.rolePermissions![role.id].d)
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
 msgid "Grants {0} permissions and denies {1} permissions"
 msgstr "Beviljar {0} behörigheter och nekar {1} behörigheter"
 
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Grey"
-msgstr ""
-
-#: components/modal/modals/CreateGroupOrServer.tsx
-msgid "Group"
-msgstr ""
-
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "Group by role"
-msgstr ""
-
 #: components/modal/modals/CreateGroup.tsx
 msgid "Group Name"
 msgstr "Gruppnamn"
-
-#: components/ui/components/features/profiles/ProfileMutuals.tsx
-msgid "Groups"
-msgstr ""
 
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Guidelines"
@@ -2623,10 +1967,6 @@ msgstr "Riktlinjer"
 #: components/modal/modals/ReportContent.tsx
 msgid "Harassment or cyberbullying"
 msgstr "Trakasserier eller nätmobbning"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Hard"
-msgstr ""
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Hardware Acceleration"
@@ -2641,8 +1981,8 @@ msgstr "Höra andra och se deras video"
 #~ msgstr "Hej!"
 
 #: components/auth/src/AuthPage.tsx
-#~ msgid "Help"
-#~ msgstr ""
+msgid "Help"
+msgstr ""
 
 #: components/app/interface/settings/user/Language.tsx
 msgid "Help contribute to an existing or new language"
@@ -2654,40 +1994,16 @@ msgstr "Hjälpte till att översätta Stoat"
 
 #. placeholder {0}: link()
 #: components/modal/modals/CreateInvite.tsx
-#~ msgid "Here is your new invite code: <0>{0}</0>"
-#~ msgstr "Här är din nya inbjudningskod: <0>{0}</0>"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Hidden from the call screen: click to show it"
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameTile.tsx
-msgid "Hide from the call screen (Watch shows it again)"
-msgstr ""
-
-#: src/interface/channels/ChannelHeader.tsx
-msgid "Hide members"
-msgstr ""
-
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "Hide offline members"
-msgstr ""
+msgid "Here is your new invite code: <0>{0}</0>"
+msgstr "Här är din nya inbjudningskod: <0>{0}</0>"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
 msgid "Hide Others"
 msgstr "Dölj andra"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Hide the stream (it stops coming while hidden)"
-msgstr ""
-
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "High Contrast"
 msgstr "Hög kontrast"
-
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "High delay"
-msgstr ""
 
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 msgid "Hoist Role"
@@ -2695,6 +2011,7 @@ msgstr ""
 
 #: src/interface/Home.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
+#: src/interface/navigation/servers/ServerList.tsx
 msgid "Home"
 msgstr "Hem"
 
@@ -2706,28 +2023,16 @@ msgstr "Jag bekräftar att jag är åtminstone 18 år gammal."
 msgid "I understand the consequences"
 msgstr "Jag förstår konsekvenserna"
 
-#: components/modal/modals/PolicyChange.tsx
-msgid "I've read and reviewed the changes."
-msgstr ""
-
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "ID copied to clipboard"
 msgstr ""
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
-#: src/interface/Friends.tsx
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Idle"
 msgstr "Inaktiv"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "if it isn't paid within 30 minutes it lapses and leaves this list (a boleto: 3 days)"
-msgstr ""
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Illegal hacking or cracking"
@@ -2740,33 +2045,12 @@ msgstr "Olaglig hacking eller cracking"
 msgid "Impersonation"
 msgstr "Identitetsstöld"
 
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "In a call in {place}"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "In line"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "In the call now"
-msgstr ""
-
 #: src/AndroidNag.tsx
 msgid "In the meantime, install Stoat from Google Play for a faster, smoother experience designed for Android."
 msgstr ""
 
 #: src/interface/Friends.tsx
-#~ msgid "Incoming"
-#~ msgstr ""
-
-#: src/interface/Friends.tsx
-msgid "Incoming Friend Request"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioDeviceMenu.tsx
-msgid "Input device"
+msgid "Incoming"
 msgstr ""
 
 #: components/app/interface/settings/user/voice/VoiceInputOptions.tsx
@@ -2781,15 +2065,13 @@ msgstr "Istället för att stängas kommer Stoat att gömma sig i systemfältet.
 msgid "Interface Font"
 msgstr "Gränssnittstypsnitt"
 
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Invisible"
 msgstr "Osynlig"
 
 #: src/interface/Home.tsx
-#~ msgid "Invite all of your friends, some cool bots, and throw a big party."
-#~ msgstr "Bjud in alla dina vänner, några coola botar och arrangera en stor fest."
+msgid "Invite all of your friends, some cool bots, and throw a big party."
+msgstr "Bjud in alla dina vänner, några coola botar och arrangera en stor fest."
 
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "Invite Bot"
@@ -2800,24 +2082,12 @@ msgstr "Bjud in bot"
 msgid "Invite Code"
 msgstr "Inbjudningskod"
 
-#: components/modal/modals/CreateInvite.tsx
-msgid "Invite link copied!"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Invite Others"
 msgstr "Bjud in andra"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Invite to play"
-msgstr ""
-
 #: components/app/interface/settings/user/bots/ViewBot.tsx
 msgid "Invite URL copied to clipboard"
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "invited you to play Minesweeper"
 msgstr ""
 
 #: components/app/interface/settings/server/invites/ListServerInvites.tsx
@@ -2840,15 +2110,8 @@ msgstr "irrelevant skämtmärke 2"
 msgid "ISO Standard (YYYY-MM-DD)"
 msgstr "ISO-standard (YYYY-MM-DD)"
 
-#: src/interface/home/Activity.tsx
-msgid "It's quiet for now..."
-msgstr ""
-
-#: components/modal/modals/CreateOrJoinServer.tsx
 #: components/modal/modals/Invite.tsx
 #: components/modal/modals/JoinServer.tsx
-#: components/ui/components/features/messaging/elements/Invite.tsx
-#: src/interface/home/Activity.tsx
 msgid "Join"
 msgstr "Gå med"
 
@@ -2865,8 +2128,8 @@ msgstr ""
 
 #: components/app/interface/settings/user/Feedback.tsx
 #: src/interface/Home.tsx
-#~ msgid "Join the Stoat Lounge"
-#~ msgstr "Besök Stoat Lounge"
+msgid "Join the Stoat Lounge"
+msgstr "Besök Stoat Lounge"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardPreview.tsx
 #: src/interface/channels/ChannelHeader.tsx
@@ -2894,11 +2157,6 @@ msgstr "Gå till början"
 msgid "Keep as is"
 msgstr "Behåll som det är"
 
-#. placeholder {0}: pushToTalkKeyName(voice.pushToTalkKey) ?? t`none, click to set`
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Key: {0}"
-msgstr ""
-
 #: components/modal/modals/KickMember.tsx
 msgid "Kick"
 msgstr "Sparka ut"
@@ -2919,10 +2177,6 @@ msgstr "Sparka ut medlem"
 msgid "Kick Members"
 msgstr "Sparka ut medlemmar"
 
-#: components/ui/components/features/voice/callCard/FallbackBanner.tsx
-msgid "Konkordh+ is still unavailable."
-msgstr ""
-
 #: components/app/interface/settings/user/Sync.tsx
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Language"
@@ -2931,14 +2185,6 @@ msgstr "Språk"
 #: components/app/interface/settings/user/Sync.tsx
 msgid "Last sync <0/>"
 msgstr "Senaste synkronisering <0/>"
-
-#: components/rtc/StreamCrashNotice.tsx
-msgid "Last time, streaming at 60 FPS froze the app on this computer: this stream is at 30 FPS. To try 60 again, use the stream's menu."
-msgstr ""
-
-#: components/rtc/StreamCrashNotice.tsx
-msgid "Last time, streaming at 60 FPS froze the app on this computer: this stream starts at 30 FPS and goes back to 60 by itself in 2 minutes."
-msgstr ""
 
 #: src/interface/channels/text/TextSearchSidebar.tsx
 msgid "Latest"
@@ -2976,59 +2222,18 @@ msgstr "Lämna grupp"
 msgid "Leave server"
 msgstr "Lämna server"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Leave the line"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Leave this match: the other player goes on"
-msgstr ""
-
 #: components/app/interface/settings/user/Native.tsx
 msgid "Let Stoat use its own custom titlebar."
 msgstr "Låt Stoat använda sin egen anpassade titelrad."
 
 #: src/interface/Home.tsx
-#~ msgid "Let us know how we can improve our app by giving us feedback."
-#~ msgstr "Berätta för oss om hur vi kan förbättra vår app genom att ge oss feedback."
+msgid "Let us know how we can improve our app by giving us feedback."
+msgstr "Berätta för oss om hur vi kan förbättra vår app genom att ge oss feedback."
 
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Light"
 msgstr "Ljust"
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Light (RNNoise)"
-msgstr ""
-
-#: src/interface/navigation/UserBar.tsx
-msgid "Light mode on: animations move only under the mouse"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Light mode: animated photos and customizations move only under the mouse; names keep shining (for slower PCs; also the leaf button next to the settings)"
-msgstr ""
-
-#: src/interface/navigation/UserBar.tsx
-msgid "Light mode: animations move only under the mouse"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Light themes"
-msgstr ""
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-msgid "Lightweight"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Linear"
-msgstr ""
-
-#: components/auth/src/flows/FlowCheck.tsx
-msgid "Link from the email"
-msgstr ""
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Listen"
@@ -3038,10 +2243,6 @@ msgstr "Lyssna"
 #: components/ui/components/features/messaging/elements/TextFile.tsx
 msgid "Load file ({0})"
 msgstr "Ladda fil ({0})"
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Loading the AI… using Lightweight meanwhile"
-msgstr ""
 
 #: components/auth/src/AuthPage.tsx
 #: components/auth/src/flows/FlowLogin.tsx
@@ -3084,10 +2285,6 @@ msgstr ""
 #: components/app/interface/settings/user/Sessions.tsx
 msgid "Logs you out of all sessions except this device."
 msgstr "Loggar ut dig från alla sessioner förutom på den här enheten."
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "Look who showed up: <0/> 🎉"
-msgstr ""
 
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
 msgid "Lowercase letters, numbers and underscores only."
@@ -3164,11 +2361,7 @@ msgid "Masquerade"
 msgstr "Maskerad"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-#~ msgid "Maximize call window"
-#~ msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Medium"
+msgid "Maximize call window"
 msgstr ""
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
@@ -3211,14 +2404,11 @@ msgid "Mentions Only"
 msgstr "Endast omnämnanden"
 
 #: components/app/menus/UserContextMenu.tsx
-#: components/ui/components/features/profiles/ProfileActions.tsx
-#: src/interface/Friends.tsx
-#: src/interface/home/Activity.tsx
 msgid "Message"
 msgstr "Meddelande"
 
 #. placeholder {0}: props.channel.name
-#. placeholder {0}: props.channel.recipient?.displayName
+#. placeholder {0}: props.channel.recipient?.username
 #: src/interface/channels/text/Composition.tsx
 msgid "Message {0}"
 msgstr "Meddelande i {0}"
@@ -3243,10 +2433,6 @@ msgstr "Meddelande skickat"
 msgid "Message Size"
 msgstr "Meddelandestorlek"
 
-#: components/ui/components/features/voice/CallChat.tsx
-msgid "Message the call"
-msgstr ""
-
 #: components/app/interface/channels/text/Message.tsx
 msgid "Message was sent on another platform"
 msgstr "Meddelandet skickades på en annan plattform"
@@ -3259,29 +2445,11 @@ msgstr "Meddelanden"
 msgid "MFA setup canceled."
 msgstr ""
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Microphone"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/MicTestPanel.tsx
-msgid "Microphone test"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Mines left"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameNotices.tsx
-#: components/ui/components/features/voice/games/GameTile.tsx
-msgid "Minesweeper"
-msgstr ""
-
 #: components/app/interface/settings/user/Native.tsx
 msgid "Minimise to Tray"
 msgstr "Minimera till systemfält"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Missing permission"
 msgstr "Behörighet saknas"
 
@@ -3293,21 +2461,9 @@ msgstr "Svartvit"
 msgid "Monospace Font"
 msgstr "Monospace-typsnitt"
 
-#: src/interface/Friends.tsx
-msgid "More"
-msgstr ""
-
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "More Contrast"
 msgstr "Mer kontrast"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Most cells"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Move down"
-msgstr ""
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Move Members"
@@ -3317,17 +2473,13 @@ msgstr "Flytta medlemmar"
 msgid "Move members between voice channels"
 msgstr "Flytta medlemmar mellan röstkanaler"
 
-#: src/interface/home/Blocks.tsx
-msgid "Move up"
-msgstr ""
-
 #: components/i18n/errors.tsx
 msgid "Multi-factor authentication is already enabled for this account."
 msgstr "Flerfaktorsautentisering är redan aktiverad för det här kontot."
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-#: src/interface/navigation/UserBar.tsx
+#: components/app/menus/UserContextMenu.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Mute"
 msgstr "Tysta"
 
@@ -3344,8 +2496,8 @@ msgid "Mute Members"
 msgstr "Tysta medlemmar"
 
 #: components/app/menus/UserContextMenu.tsx
-#~ msgid "Mute Screen Share"
-#~ msgstr ""
+msgid "Mute Screen Share"
+msgstr ""
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Mute Server"
@@ -3361,10 +2513,6 @@ msgstr "Tystad"
 msgid "Muted until <0/>"
 msgstr "Tystad till <0/>"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Muted while testing the microphone · click to end the test"
-msgstr ""
-
 #: components/modal/modals/UserProfileMutualFriends.tsx
 msgid "Mutual Friends"
 msgstr "Gemensamma vänner"
@@ -3372,10 +2520,6 @@ msgstr "Gemensamma vänner"
 #: components/modal/modals/UserProfileMutualGroups.tsx
 msgid "Mutual Groups"
 msgstr "Gemensamma grupper"
-
-#: components/ui/components/features/profiles/ProfileMutuals.tsx
-msgid "Mutuals"
-msgstr ""
 
 #: components/app/interface/settings/user/_AccountCard.tsx
 msgid "My Account"
@@ -3391,14 +2535,6 @@ msgstr "Mina botar"
 msgid "Name"
 msgstr "Namn"
 
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Name style"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Nameplate"
-msgstr ""
-
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Neutral"
 msgstr "Neutral"
@@ -3409,10 +2545,6 @@ msgstr "NYTT"
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "New folder"
-msgstr ""
-
-#: components/auth/src/AuthPage.tsx
-msgid "New here?"
 msgstr ""
 
 #. placeholder {0}: dayjs(decodeTime(props.lastId()!)).fromNow()
@@ -3434,8 +2566,8 @@ msgid "New to Stoat"
 msgstr "Nytt i Stoat"
 
 #: components/auth/src/AuthPage.tsx
-#~ msgid "New to Stoat?"
-#~ msgstr ""
+msgid "New to Stoat?"
+msgstr ""
 
 #: components/app/interface/channels/text/Message.tsx
 msgid "New to the server"
@@ -3445,38 +2577,17 @@ msgstr "Nytt på servern"
 msgid "New unreads"
 msgstr ""
 
-#. placeholder {0}: nextIn()
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Next match in {0} s"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Next stream"
-msgstr ""
-
 #: components/modal/modals/ServerIdentity.tsx
 msgid "Nickname"
 msgstr "Smeknamn"
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Night blue"
-msgstr ""
 
 #: components/ui/components/features/messaging/composition/picker/GifPicker.tsx
 msgid "No GIFs found"
 msgstr ""
 
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "No gradient"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsOverview.tsx
 msgid "No permissions set yet"
 msgstr "Inga behörigheter angivna än"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "No pieces yet: they are on the way."
-msgstr ""
 
 #: components/modal/modals/QuickSwitch.tsx
 msgid "No recent channels"
@@ -3490,67 +2601,22 @@ msgstr ""
 msgid "No role overrides have been configured."
 msgstr ""
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Nobody else is in the call."
-msgstr ""
-
 #: src/interface/Friends.tsx
 msgid "Nobody here right now!"
 msgstr "Ingen här just nu!"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Noise suppression"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Noise suppression: off · click to turn on"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Noise suppression: on · click to turn off"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
 #: components/app/menus/ServerContextMenu.tsx
 #: components/app/menus/shared/NotificationContextMenu.tsx
 msgid "None"
 msgstr "Inga"
 
-#: src/interface/home/Activity.tsx
-msgid "None of your friends is online right now."
-msgstr ""
-
-#: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
-msgid "None of your servers has stickers yet. Server owners add them in the server settings, under Emojis."
-msgstr ""
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "none, click to set"
-msgstr ""
-
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Normal"
 msgstr "Normal"
 
-#: components/ui/components/features/messaging/composition/picker/CompositionMediaPicker.tsx
-msgid "Not available yet."
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Not now"
-msgstr ""
-
 #: components/modal/modals/ReportContent.tsx
 msgid "Not of minimum age to use the platform"
 msgstr "Inte i åldersgruppen för att använda plattformen"
-
-#: src/interface/home/Blocks.tsx
-msgid "Nothing found."
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Nothing played in the last 7 days. Games count while the computer app is open."
-msgstr ""
 
 #: components/app/interface/settings/UserSettings.tsx
 #: components/app/menus/ServerContextMenu.tsx
@@ -3570,14 +2636,13 @@ msgstr "Officiell kommunikation"
 msgid "Official Server"
 msgstr "Officiell server"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
-#: src/interface/Friends.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 msgid "Offline"
 msgstr "Offline"
 
+#: components/modal/modals/CreateInvite.tsx
 #: components/modal/modals/Error2.tsx
 #: components/modal/modals/SignedOut.tsx
 msgid "OK"
@@ -3590,10 +2655,6 @@ msgstr "Äldsta"
 #: components/ui/components/features/messaging/composition/MessageReplyPreview.tsx
 msgid "On"
 msgstr "På"
-
-#: components/ui/components/features/voice/VoiceChannelPreview.tsx
-msgid "On another voice server: this is a separate call, they can't hear the others"
-msgstr ""
 
 #: components/modal/modals/DeleteBot.tsx
 #: components/modal/modals/DeleteCategory.tsx
@@ -3611,70 +2672,23 @@ msgstr "En av de första 1000 användarna!"
 msgid "Ongoing Maintenance"
 msgstr "Underhåll pågår"
 
-#: components/ui/components/features/profiles/ProfileHoverCard.tsx
 #: components/ui/components/features/profiles/ProfileStatus.tsx
 #: src/interface/channels/text/MemberSidebar.tsx
 #: src/interface/Friends.tsx
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/channels/HomeSidebar.tsx
 #: src/interface/navigation/servers/UserMenu.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Online"
 msgstr "Online"
-
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "Online now"
-msgstr ""
 
 #: src/interface/navigation/servers/UserMenu.tsx
 msgid "Only mentions will notify you"
 msgstr "Notifiera endast vid omnämnanden"
-
-#: components/ui/components/features/voice/CallChat.tsx
-msgid "Only people in the call see these messages. They are not saved and disappear when the call ends."
-msgstr ""
-
-#. placeholder {0}: item.name
-#. placeholder {1}: inPack.name
-#. placeholder {2}: money(inPack.price)
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying it on: {0} comes in the {1} pack ({2})."
-msgstr ""
-
-#. placeholder {0}: item.name
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying it on: {0} comes with VIP."
-msgstr ""
-
-#. placeholder {0}: item.name
-#. placeholder {1}: money(item.price)
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying it on: {0} will be sold in the shop for {1}."
-msgstr ""
-
-#. placeholder {0}: p.name
-#. placeholder {1}: money(p.price)
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying it on: the {0} pack will be sold in the shop for {1}."
-msgstr ""
-
-#. placeholder {0}: p.name
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Only trying on the {0} pack. Click each piece to put it on: what you wear when the shop opens stays yours."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Only whoever streams needs VIP: friends watch for free."
-msgstr ""
 
 #: components/instance/index.tsx
 #~ msgid "Oops, something went wrong! {e}"
 #~ msgstr ""
 
 #: components/modal/modals/Invite.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
 msgid "Open"
 msgstr "Öppna"
 
@@ -3683,21 +2697,9 @@ msgstr "Öppna"
 msgid "Open {0}"
 msgstr "Öppna {0}"
 
-#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
-msgid "Open call chat"
-msgstr ""
-
 #: components/app/menus/ChannelContextMenu.tsx
 msgid "Open channel settings"
 msgstr "Öppna kanalinställningar"
-
-#: src/interface/Home.tsx
-msgid "Open development page"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Open every cell without a mine. Two play at a time; the others in the call watch and wait in line for the next match."
-msgstr ""
 
 #: components/app/menus/MessageContextMenu.tsx
 msgid "Open file"
@@ -3712,33 +2714,15 @@ msgid "Open server settings"
 msgstr "Öppna serverinställningar"
 
 #: src/interface/Home.tsx
-#: src/interface/home/Blocks.tsx
 msgid "Open settings"
 msgstr "Öppna inställningar"
-
-#: components/ui/components/features/voice/games/GameTile.tsx
-msgid "Open the game"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "opened a mine!"
-msgstr ""
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Other"
 msgstr "Annat"
 
 #: src/interface/Friends.tsx
-#~ msgid "Outgoing"
-#~ msgstr ""
-
-#: src/interface/Friends.tsx
-msgid "Outgoing Friend Request"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-#: components/ui/components/features/voice/callCard/AudioDeviceMenu.tsx
-msgid "Output device"
+msgid "Outgoing"
 msgstr ""
 
 #: components/app/interface/settings/user/voice/VoiceInputOptions.tsx
@@ -3753,18 +2737,6 @@ msgstr "Översikt"
 #: components/ui/components/features/profiles/ProfileOwner.tsx
 msgid "Owner"
 msgstr "Ägare"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Pack"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Packs"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Paid"
-msgstr ""
 
 #: components/app/interface/settings/server/bans/ListBans.tsx
 msgid "Pardon User"
@@ -3784,15 +2756,6 @@ msgstr "Lösenord"
 msgid "Password changed successfully."
 msgstr ""
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Pause (space bar)"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameTile.tsx
-msgid "Paused"
-msgstr ""
-
 #: src/interface/Friends.tsx
 msgid "Pending"
 msgstr "Väntande"
@@ -3809,10 +2772,6 @@ msgstr ""
 msgid "Permissions available without any role"
 msgstr ""
 
-#: components/app/interface/settings/server/Overview.tsx
-msgid "Pick a channel to greet new members with a welcome message and to say goodbye when someone leaves. Disabled by default."
-msgstr ""
-
 #: components/modal/modals/ScreenSharePicker.tsx
 msgid "Pick a Screen to Share"
 msgstr ""
@@ -3820,14 +2779,6 @@ msgstr ""
 #: components/auth/src/flows/FlowLogin.tsx
 msgid "Pick a username that you want people to be able to find you by. This can be changed later in your user settings."
 msgstr "Välj ett användarnamn som du vill att folk ska kunna hitta dig genom. Detta kan ändras senare via inställningarna."
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-#~ msgid "Pictures move only under the mouse; names keep shining (lighter, for slower PCs)"
-#~ msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Pieces that show around your photo and behind your name, for everyone using Konkordh. They go with your photo and banner from Stoat (including a group's own photo)."
-msgstr ""
 
 #: components/modal/modals/PinMessage.tsx
 msgid "Pin"
@@ -3838,74 +2789,13 @@ msgstr "Nåla fast"
 msgid "Pin message"
 msgstr "Fäst meddelande"
 
-#: src/interface/home/Blocks.tsx
-msgid "Pin the friends, servers and channels you open the most."
-msgstr ""
-
-#: src/interface/channels/text/TextChannel.tsx
-msgid "Pinned Messages"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Pix or card"
-msgstr ""
-
-#. placeholder {0}: money(Math.round((plan.cents * 30) / plan.days))
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Pix or card · {0} a month"
-msgstr ""
-
-#. placeholder {0}: money(Math.round((plan.cents * 30) / plan.days))
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Pix, card or boleto · {0} a month"
-msgstr ""
-
-#: components/app/interface/settings/UserSettings.tsx
-msgid "Platform"
-msgstr ""
-
 #: components/ui/components/features/profiles/ProfileBadges.tsx
 msgid "Platform Moderator"
 msgstr "Moderator för plattformen"
 
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Play"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Play again"
-msgstr ""
-
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "Play sound"
 msgstr "Spela upp ljud"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Play the next match"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "played in the last 7 days"
-msgstr ""
-
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "Played in the last week"
-msgstr ""
-
-#. placeholder {0}: clock(playTime(board, now()))
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Playing · {0}"
-msgstr ""
-
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "Playing {name}"
-msgstr ""
-
-#: components/ui/components/features/voice/VoiceStatefulUserIcons.tsx
-msgid "Playing Minesweeper"
-msgstr ""
 
 #: components/modal/modals/MFAFlow.tsx
 msgid "Please confirm this action using the selected method."
@@ -3943,24 +2833,8 @@ msgstr "Välj en metod för att autentisera din begäran."
 msgid "Please select a reason"
 msgstr "Välj anledning"
 
-#: components/app/interface/settings/shared/Discoverable.tsx
-msgid "Please try again later"
-msgstr ""
-
-#: components/auth/src/flows/FlowDelete.tsx
-msgid "Please wait..."
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "Poor connection"
-msgstr ""
-
 #: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#~ msgid "Powered by RNNoise"
-#~ msgstr ""
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Press a key or an extra mouse button… (Esc cancels)"
+msgid "Powered by RNNoise"
 msgstr ""
 
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
@@ -3972,6 +2846,7 @@ msgid "PREVIOUS CHANNELS"
 msgstr ""
 
 #: components/app/interface/settings/UserSettings.tsx
+#: components/auth/src/AuthPage.tsx
 msgid "Privacy"
 msgstr "Sekretess"
 
@@ -3991,25 +2866,14 @@ msgstr "Privat kanal"
 msgid "Pro tip:"
 msgstr ""
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Problem with a purchase?"
-msgstr ""
-
 #: components/app/interface/settings/UserSettings.tsx
+#: components/app/menus/UserContextMenu.tsx
 msgid "Profile"
 msgstr "Profil"
 
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 msgid "Profile Bio"
 msgstr "Profilinformation"
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Profile effect"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Profile frame"
-msgstr ""
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Profile Picture shape"
@@ -4021,24 +2885,12 @@ msgstr "Främjande av våld"
 
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 #: components/modal/modals/ServerIdentity.tsx
-#~ msgid "Pronouns"
-#~ msgstr "Pronomen"
+msgid "Pronouns"
+msgstr "Pronomen"
 
 #: components/i18n/errors.tsx
 msgid "Provided email or password is wrong."
 msgstr "Den angivna e-postadressen eller lösenordet är felaktigt."
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Push to talk"
-msgstr ""
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Push to talk is in Settings, Voice & video."
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Push to talk: {key}"
-msgstr ""
 
 #: components/modal/modals/ReportContent.tsx
 msgid "Raid or spam attack"
@@ -4100,13 +2952,7 @@ msgstr ""
 msgid "Receive push notifications while the app is closed."
 msgstr ""
 
-#: src/interface/Friends.tsx
-msgid "Received requests"
-msgstr ""
-
-#: components/app/interface/desktop/Titlebar.tsx
 #: components/ui/components/features/voice/callCard/VoiceCallCardStatus.tsx
-#: components/ui/components/features/voice/VoiceStatusPanel.tsx
 msgid "Reconnecting"
 msgstr "Återansluter"
 
@@ -4122,17 +2968,6 @@ msgstr "Återställningskoder"
 msgid "Reduced"
 msgstr "Dovt"
 
-#. placeholder {0}: order.days
-#. placeholder {1}: money(order.cents)
-#. placeholder {2}: day(order.created)
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Refund {0} days · {1} ({2})"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Refunded"
-msgstr ""
-
 #: components/auth/src/flows/FlowCreate.tsx
 #~ msgid "Register"
 #~ msgstr "Registrera"
@@ -4142,7 +2977,6 @@ msgid "Registered since <0/>"
 msgstr "Medlem sedan <0/>"
 
 #: components/app/menus/UserContextMenu.tsx
-#: src/interface/Friends.tsx
 msgid "Reject friend request"
 msgstr "Avvisa vänförfrågan"
 
@@ -4177,10 +3011,6 @@ msgstr "Ta bort avatarer"
 #: components/app/menus/UserContextMenu.tsx
 msgid "Remove friend"
 msgstr "Ta bort vän"
-
-#: src/interface/home/Blocks.tsx
-msgid "Remove from favourites"
-msgstr ""
 
 #: components/app/menus/ServerContextMenu.tsx
 msgid "Remove from folder"
@@ -4240,10 +3070,6 @@ msgstr "Svarar på"
 msgid "Report"
 msgstr "Rapportera"
 
-#: components/app/interface/settings/user/Feedback.tsx
-msgid "Report a problem"
-msgstr ""
-
 #: components/app/menus/shared/GifboxContextMenu.tsx
 msgid "Report GIF"
 msgstr ""
@@ -4269,7 +3095,6 @@ msgstr "Skicka igen"
 msgid "Resend verification"
 msgstr "Skicka verifiering igen"
 
-#: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 #: components/auth/src/flows/FlowConfirmReset.tsx
 #: components/auth/src/flows/FlowReset.tsx
 #: components/modal/modals/MFARecovery.tsx
@@ -4301,24 +3126,8 @@ msgid "Responsibly disclosed security issues"
 msgstr "Ansvarsfullt rapporterade säkerhetsproblem"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
 msgid "Restore call window"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Restore default"
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Restore the default"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Resume"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Resume (space bar)"
 msgstr ""
 
 #: components/app/menus/DraftMessageContextMenu.tsx
@@ -4326,12 +3135,7 @@ msgid "Retry sending"
 msgstr "Försök att skicka igen"
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
-#: components/ui/components/features/voice/VoiceStatusPanel.tsx
 msgid "Return to voice channel"
-msgstr ""
-
-#: components/app/interface/settings/user/Account.tsx
-msgid "Reveal"
 msgstr ""
 
 #: components/modal/modals/ReportContent.tsx
@@ -4341,18 +3145,6 @@ msgstr "Hämnd eller barnpornografi"
 #: components/modal/modals/PolicyChange.tsx
 msgid "Review policy changes"
 msgstr "Granska policyändringar"
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Right click the microphone or headphones to change the device."
-msgstr ""
-
-#: components/ui/components/design/LoadingScreen.tsx
-msgid "Right click the noise suppression button to pick the AI or Lightweight."
-msgstr ""
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-msgid "RNNoise: good, and almost no CPU (any computer)"
-msgstr ""
 
 #~ msgid "Roadmap"
 #~ msgstr ""
@@ -4376,7 +3168,6 @@ msgstr ""
 
 #: components/app/interface/settings/ServerSettings.tsx
 #: components/ui/components/features/profiles/ProfileRoles.tsx
-#: src/interface/channels/text/MemberSidebar.tsx
 msgid "Roles"
 msgstr "Roller"
 
@@ -4417,10 +3208,6 @@ msgstr "Spara till dina anteckningar"
 msgid "Saved Notes"
 msgstr "Sparade anteckningar"
 
-#: components/app/interface/channels/text/EditMessage.tsx
-msgid "Saving message..."
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Saving…"
 msgstr "Sparar…"
@@ -4439,21 +3226,12 @@ msgid "Screen Share Settings"
 msgstr ""
 
 #: components/app/menus/UserContextMenu.tsx
-#~ msgid "Screen Share Volume"
-#~ msgstr ""
-
-#: components/modal/modals/ScreenSharePicker.tsx
-msgid "Screens"
+msgid "Screen Share Volume"
 msgstr ""
 
 #: src/interface/channels/ChannelHeader.tsx
-#: src/interface/Friends.tsx
 msgid "Search"
 msgstr "Sök"
-
-#: src/interface/home/Blocks.tsx
-msgid "Search a friend, server or channel"
-msgstr ""
 
 #: components/modal/modals/QuickSwitch.tsx
 msgid "Search channels"
@@ -4471,33 +3249,13 @@ msgstr ""
 msgid "Search for groups..."
 msgstr "Sök efter grupper"
 
-#: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
-msgid "Search for stickers..."
-msgstr ""
-
 #: components/modal/modals/AddMembersToGroup.tsx
 #: components/modal/modals/CreateGroup.tsx
 msgid "Search for users..."
 msgstr "Sök efter användare"
 
-#: src/interface/channels/ChannelHeader.tsx
-msgid "Search messages..."
-msgstr ""
-
-#: src/interface/channels/text/TextChannel.tsx
-msgid "Search Results"
-msgstr ""
-
 #~ msgid "See what we're currently working on."
 #~ msgstr ""
-
-#: src/interface/home/Activity.tsx
-msgid "See who played"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "See you later, <0/> 👋"
-msgstr ""
 
 #: components/app/interface/settings/user/voice/VoiceInputOptions.tsx
 msgid "Select audio input"
@@ -4543,10 +3301,6 @@ msgstr "Skicka inbäddat innehåll, till exempel länkinbäddningar eller anpass
 msgid "Send Embeds"
 msgstr "Skicka inbäddningar"
 
-#: src/interface/channels/text/Composition.tsx
-msgid "Send message"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Send Messages"
 msgstr "Skicka meddelanden"
@@ -4562,10 +3316,6 @@ msgstr "Skicka meddelanden i kanaler"
 #: components/modal/modals/AddFriend.tsx
 msgid "Send Request"
 msgstr "Skicka förfrågan"
-
-#: components/modal/modals/CreateInvite.tsx
-msgid "Send this link to whoever you want to invite:"
-msgstr ""
 
 #: components/app/interface/channels/text/DraftMessage.tsx
 msgid "Sending..."
@@ -4588,12 +3338,6 @@ msgstr "Skickade en bilaga"
 msgid "Sent multiple attachments"
 msgstr "Skickade flera bilagor"
 
-#: src/interface/Friends.tsx
-msgid "Sent requests"
-msgstr ""
-
-#: components/modal/modals/CreateGroupOrServer.tsx
-#: src/interface/home/Blocks.tsx
 #: src/interface/navigation/servers/railDrag.ts
 msgid "Server"
 msgstr ""
@@ -4619,8 +3363,8 @@ msgid "Server Icon"
 msgstr "Ikon för server"
 
 #: components/app/interface/settings/user/profile/EditProfile.tsx
-#~ msgid "Server Identities"
-#~ msgstr "Identiteter för server"
+msgid "Server Identities"
+msgstr "Identiteter för server"
 
 #: components/app/interface/settings/server/Overview.tsx
 #: components/modal/modals/CreateServer.tsx
@@ -4660,8 +3404,6 @@ msgid "Set your status"
 msgstr "Ange din status"
 
 #: components/modal/modals/ServerInfo.tsx
-#: src/interface/navigation/servers/ServerList.tsx
-#: src/interface/navigation/UserBar.tsx
 msgid "Settings"
 msgstr "Inställningar"
 
@@ -4686,37 +3428,17 @@ msgstr "Dela ljud"
 msgid "Share camera or screen in voice call"
 msgstr "Dela kamera eller skärm i röstsamtal"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Share screen"
 msgstr "Dela skärm"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Share your screen in 2K instead of up to 1080p."
-msgstr ""
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Sharp"
 msgstr ""
 
-#: src/interface/home/Blocks.tsx
-msgid "Shortcuts"
-msgstr ""
-
-#: components/app/interface/settings/user/Advanced.tsx
-msgid "Show 'copy ID' in context menus"
-msgstr ""
-
 #: components/app/interface/settings/user/Native.tsx
 msgid "Show corrections and suggestions as you type."
 msgstr "Visa korrigeringar och förslag medan du skriver."
-
-#: components/app/interface/settings/user/Advanced.tsx
-msgid "Show friends the game I'm playing"
-msgstr ""
-
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "Show offline members"
-msgstr ""
 
 #: components/ui/components/features/voice/callCard/VoiceCallCardActiveRoom.tsx
 msgid "Show Others"
@@ -4726,14 +3448,6 @@ msgstr "Visa andra"
 msgid "Show send message button"
 msgstr "Visa knapp för att skicka meddelande"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Show stream"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Shown on the call screen: click to hide it"
-msgstr ""
-
 #: components/auth/src/flows/FlowLogin.tsx
 #~ msgid "Sign into Stoat"
 #~ msgstr "Logga in i Stoat"
@@ -4741,11 +3455,6 @@ msgstr ""
 #: components/auth/src/flows/FlowHome.tsx
 #~ msgid "Sign Up"
 #~ msgstr "Registrera dig"
-
-#: components/app/interface/settings/user/voice/VoiceProcessingOptions.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Silence between words (noise gate)"
-msgstr ""
 
 #: components/app/interface/channels/text/Message.tsx
 msgid "Silent"
@@ -4763,22 +3472,9 @@ msgstr ""
 msgid "Slowmode off"
 msgstr "Långsamt läge av"
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Smooth games and videos: twice the frames of 30 FPS."
-msgstr ""
-
-#. placeholder {0}: channel?.name ?? ""
-#: components/rtc/state.tsx
-msgid "Someone moved you to {0}."
-msgstr ""
-
 #: components/modal/modals/EditEmail.tsx
 msgid "someone@example.com"
 msgstr "person@exempel.se"
-
-#: components/app/interface/settings/user/Feedback.tsx
-msgid "Something broke or you have a question? Ask in #ajuda."
-msgstr ""
 
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 msgid "Something cool about me..."
@@ -4804,14 +3500,6 @@ msgstr "Något gick fel! {error}"
 msgid "Sounds"
 msgstr "Ljud"
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Sounds off"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Sounds on"
-msgstr ""
-
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Source Code"
 msgstr "Källkod"
@@ -4828,11 +3516,6 @@ msgstr "Tala"
 msgid "Spellchecker"
 msgstr "Stavningskontroll"
 
-#: components/app/interface/channels/text/DraftMessage.tsx
-#: components/ui/components/features/messaging/composition/FileCarousel.tsx
-msgid "Spoiler"
-msgstr ""
-
 #: components/app/interface/settings/channel/Overview.tsx
 #: components/app/interface/settings/server/emojis/EmojiList.tsx
 #: components/app/interface/settings/server/Overview.tsx
@@ -4841,20 +3524,12 @@ msgstr ""
 msgid "Square"
 msgstr ""
 
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Stars in the background"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Start camera"
 msgstr "Starta kamera"
 
 #: components/app/interface/settings/user/Native.tsx
 msgid "Start Minimised to Tray"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Start now"
 msgstr ""
 
 #: components/modal/modals/QuickSwitch.tsx
@@ -4869,22 +3544,9 @@ msgstr "Starta samtal"
 msgid "Start with Computer"
 msgstr "Starta med dator"
 
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "started Minesweeper"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Starting"
-msgstr ""
-
 #: components/ui/components/features/profiles/ProfileStatus.tsx
-#: src/interface/home/Blocks.tsx
 msgid "Status"
 msgstr "Status"
-
-#: components/ui/components/features/messaging/composition/picker/CompositionMediaPicker.tsx
-msgid "Stickers"
-msgstr ""
 
 #~ msgid "Stoat Desktop"
 #~ msgstr ""
@@ -4905,10 +3567,6 @@ msgstr "Skapare av Stoat"
 #~ msgid "Stoat is one of the best ways to stay connected with your friends and community, anywhere, anytime."
 #~ msgstr "Stoat är ett av de bästa sätten att hålla kontakten med dina vänner och din community, var som helst, när som helst."
 
-#: src/AndroidNag.tsx
-msgid "Stoat on Android"
-msgstr ""
-
 #: components/app/interface/settings/server/roles/ServerRoleEditor.tsx
 msgid "Stoat rocks!"
 msgstr "Stoat är grymt!"
@@ -4925,74 +3583,29 @@ msgstr ""
 msgid "Stoat, right on <0>your desktop.</0>"
 msgstr ""
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Stop camera"
 msgstr "Stoppa kamera"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Stop microphone test"
-msgstr ""
-
 #: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
-#~ msgid "Stop sharing"
-#~ msgstr "Sluta dela"
-
-#: components/ui/components/features/voice/callCard/MicTestPanel.tsx
-msgid "Stop test"
-msgstr ""
-
-#: components/app/menus/UserContextMenu.tsx
-msgid "Stop watching"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Stopped playing"
-msgstr ""
-
-#: components/rtc/SessionRestore.tsx
-msgid "Stream again"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Stream at 60 FPS"
-msgstr ""
+msgid "Stop sharing"
+msgstr "Sluta dela"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "Stream End"
 msgstr "Stäng av strömningen"
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Stream in 1440p"
-msgstr ""
-
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "Stream Start"
 msgstr ""
 
-#: components/ui/components/features/voice/callCard/ParticipantTile.tsx
-msgid "Stream stats"
-msgstr ""
-
-#: components/ui/components/features/voice/VoiceChannelPreview.tsx
-msgid "Streaming"
-msgstr ""
-
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "Streaming in {place}"
-msgstr ""
-
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "Strength"
-msgstr ""
+#: components/app/interface/settings/user/Feedback.tsx
+msgid "Submit feature suggestion"
+msgstr "Lämna förslag"
 
 #: components/app/interface/settings/user/Feedback.tsx
-#~ msgid "Submit feature suggestion"
-#~ msgstr "Lämna förslag"
-
-#: components/app/interface/settings/user/Feedback.tsx
-#~ msgid "Submit feedback"
-#~ msgstr "Skicka feedback"
+msgid "Submit feedback"
+msgstr "Skicka feedback"
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "Submit to Discover"
@@ -5003,16 +3616,12 @@ msgid "Subscriptions"
 msgstr "Prenumerationer"
 
 #: components/app/interface/settings/user/Feedback.tsx
-msgid "Suggest an idea"
-msgstr ""
-
-#: components/app/interface/settings/user/Feedback.tsx
-#~ msgid "Suggest new Stoat features on GitHub discussions."
-#~ msgstr "Föreslå nya Stoat-funktioner på GitHub."
+msgid "Suggest new Stoat features on GitHub discussions."
+msgstr "Föreslå nya Stoat-funktioner på GitHub."
 
 #: src/interface/Home.tsx
-#~ msgid "Support the project by donating - thank you!"
-#~ msgstr "Stöd projektet genom att donera - tack!"
+msgid "Support the project by donating - thank you!"
+msgstr "Stöd projektet genom att donera - tack!"
 
 #: src/interface/navigation/servers/UserMenu.tsx
 msgid "Switch Accounts"
@@ -5038,10 +3647,6 @@ msgstr "Synkronisera ditt valda språk."
 msgid "System"
 msgstr "System"
 
-#: components/ui/components/features/voice/callCard/AudioDeviceMenu.tsx
-msgid "System default ({name})"
-msgstr ""
-
 #: components/app/interface/settings/server/Overview.tsx
 msgid "System message channels"
 msgstr "Kanaler för systemmeddelanden"
@@ -5052,10 +3657,6 @@ msgstr ""
 
 #: components/auth/src/AppUpsell.tsx
 msgid "Take your communities <0>with you.</0>"
-msgstr ""
-
-#: components/app/interface/settings/user/Feedback.tsx
-msgid "Tell us what you want to see in Konkordh, in #sugestões."
 msgstr ""
 
 #: components/modal/modals/ReportContent.tsx
@@ -5075,6 +3676,7 @@ msgid "Temporarily prevent lower-ranking members from interacting"
 msgstr "Förhindra tillfälligt lägre rankade medlemmar från att interagera"
 
 #: components/app/interface/settings/UserSettings.tsx
+#: components/auth/src/AuthPage.tsx
 msgid "Terms"
 msgstr "Villkor"
 
@@ -5082,38 +3684,13 @@ msgstr "Villkor"
 #~ msgid "Terms of Service"
 #~ msgstr "Användarvillkor"
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "Test microphone"
-msgstr ""
-
 #: components/modal/modals/CreateChannel.tsx
 msgid "Text Channel"
 msgstr "Textkanal"
 
-#: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
-msgid "Text colour"
-msgstr ""
-
 #: components/i18n/errors.tsx
 msgid "That action had no effect."
 msgstr "Den åtgärden hade ingen effekt."
-
-#: components/auth/src/flows/FlowCheck.tsx
-msgid "That isn't the link from the confirmation email."
-msgstr ""
-
-#: components/auth/src/flows/Form.tsx
-msgid "The \"I'm not a robot\" check hasn't loaded yet. Wait a few seconds and try again; if it keeps happening, turn off ad blockers for this page."
-msgstr ""
-
-#: components/auth/src/flows/Form.tsx
-msgid "The \"I'm not a robot\" check wasn't completed. Click the button again and finish it."
-msgstr ""
-
-#. placeholder {0}: p.name
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "The {0} pack on you. Click a piece to put it on."
-msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "The bot has been removed from discover by moderators, the user must contact support."
@@ -5121,18 +3698,6 @@ msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "The bot is already on discover, the user must contact support to have it removed"
-msgstr ""
-
-#: components/modal/modals/AddBot.tsx
-msgid "The bot will not be granted any permissions."
-msgstr ""
-
-#: components/rtc/SessionRestore.tsx
-msgid "The browser paused the call audio."
-msgstr ""
-
-#: components/ui/components/features/voice/CallChat.tsx
-msgid "The call chat needs Konkordh+ (our voice server)."
 msgstr ""
 
 #: components/i18n/errors.tsx
@@ -5143,18 +3708,10 @@ msgstr ""
 msgid "The Discover request was declined. Declined requests cannot be removed, but the user may submit again."
 msgstr ""
 
-#: src/interface/home/Blocks.tsx
-msgid "The favourites are full"
-msgstr ""
-
 #. placeholder {0}: file.name
 #: src/interface/channels/text/Composition.tsx
 msgid "The file \"{0}\" ({fileSize}) exceeds the maximum size limit of {maxSizeFormatted}."
 msgstr "Filen \"{0}\" ({fileSize}) överskrider den maximala storleksgränsen på {maxSizeFormatted}."
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "The game keeps going: open it again with the games button"
-msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "The item was removed by moderators, and as such future applications are prohibited. Contact support for more information."
@@ -5163,14 +3720,6 @@ msgstr ""
 #: components/i18n/errors.tsx
 msgid "The password is too short."
 msgstr "Lösenordet är för kort."
-
-#: components/app/interface/settings/user/Vip.tsx
-#~ msgid "The refund button works once a year per account and per connection. Ask for this one in #ajuda in the Konkordh group: you get it all back within the 7 days."
-#~ msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "The refund button works once per person, before you share your screen with the VIP. Ask for this one in #ajuda in the Konkordh group."
-msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "The server has been removed from discover by moderators, the user must contact support."
@@ -5191,22 +3740,6 @@ msgstr ""
 #: components/app/interface/settings/user/Sync.tsx
 msgid "Theme"
 msgstr "Tema"
-
-#: components/app/interface/settings/user/appearance/ThemePresets.tsx
-msgid "Themes"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "There is a match in the call already"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "There is a match in the call already: watch it or wait in line."
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "They said not now"
-msgstr ""
 
 #. placeholder {0}: props.discoverable instanceof Bot ? "bot" : "server"
 #: components/app/interface/settings/shared/Discoverable.tsx
@@ -5237,10 +3770,6 @@ msgstr "Den här kanalen är markerad som vuxeninnehåll."
 msgid "This channel is not available in your region while we review options on legal compliance."
 msgstr "Den här kanalen är inte tillgänglig i din region medan vi granskar alternativ för efterlevnad av lagar och regler."
 
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-msgid "This computer couldn't keep up with the AI, using Lightweight"
-msgstr ""
-
 #: src/interface/channels/AgeGate.tsx
 msgid "This content is not available in your region."
 msgstr "Det här innehållet är inte tillgängligt i din region."
@@ -5267,10 +3796,6 @@ msgid "This is taking longer than usual."
 msgstr ""
 
 #: components/ui/components/features/messaging/elements/ConversationStart.tsx
-msgid "This is the start of the channel. Say hi and get the conversation going!"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/ConversationStart.tsx
 msgid "This is the start of your conversation."
 msgstr "Det här är början av er konversation."
 
@@ -5290,20 +3815,12 @@ msgstr "Det här meddelandet är tomt och har inte skickats."
 msgid "This password has previously appeared in security leaks, please use another password."
 msgstr "Detta lösenord har tidigare dykt upp i säkerhetsläckor, vänligen använd ett annat lösenord."
 
-#: src/interface/channels/text/MemberSidebar.tsx
-msgid "This server has no roles shown separately yet. Turn on \"Hoist Role\" on a role to list its members here."
-msgstr ""
-
 #: components/app/interface/settings/server/Overview.tsx
 msgid "This server is about..."
 msgstr "Vad den här servern handlar om"
 
 #: components/i18n/errors.tsx
 msgid "This sign up is marked as spam. Please see <0>this support article.</0>"
-msgstr ""
-
-#: components/rtc/StreamPlanNotice.tsx
-msgid "This stream came above what the streamer's plan allows and stopped being shown here."
 msgstr ""
 
 #: components/i18n/errors.tsx
@@ -5322,21 +3839,9 @@ msgstr "Detta användarnamn är redan upptaget."
 msgid "This username is not allowed."
 msgstr "Detta användarnamn är inte tillåtet."
 
-#: components/rtc/ForceUpdate.tsx
-msgid "This version of the app is too old for calls."
-msgstr ""
-
-#: components/rtc/ForceUpdate.tsx
-msgid "This version of the app is too old for calls. Quit it from its icon by the clock and open it again: it updates by itself."
-msgstr ""
-
 #: components/modal/modals/ResetBotToken.tsx
 msgid "This will invalidate the current token and stop any existing instances of the bot from running."
 msgstr "Detta kommer att ogiltigförklara den aktuella token och stoppa alla befintliga instanser av boten från att köras."
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Time"
-msgstr ""
 
 #: components/app/interface/settings/user/Language.tsx
 msgid "Time format"
@@ -5365,14 +3870,6 @@ msgstr ""
 msgid "Timeout Members"
 msgstr "Ge medlemmar timeout"
 
-#: components/app/interface/settings/user/appearance/BackdropOptions.tsx
-msgid "To"
-msgstr ""
-
-#: components/auth/src/flows/FlowCheck.tsx
-msgid "To sign in right away, copy the link in the email (right click, copy link) and paste it here. Clicking it opens Stoat's site: then come back and sign in with your email and password."
-msgstr ""
-
 #: src/interface/common/CommonHeader.tsx
 msgid "Toggle main sidebar"
 msgstr "Visa/dölj sidofält"
@@ -5384,10 +3881,6 @@ msgstr ""
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Tonal Spot"
 msgstr "Färgklick"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Too many open orders: wait a bit or pay one of them."
-msgstr ""
 
 #: components/app/interface/settings/user/Language.tsx
 msgid "Traditional (DD/MM/YYYY)"
@@ -5410,30 +3903,6 @@ msgstr "Felsökning"
 msgid "Try again"
 msgstr ""
 
-#: components/ui/components/features/voice/callCard/FallbackBanner.tsx
-msgid "Try Konkordh+ again"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Try on the pack"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/FallbackBanner.tsx
-msgid "Trying…"
-msgstr ""
-
-#: components/rtc/SessionRestore.tsx
-msgid "Turn audio on"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Turn of"
-msgstr ""
-
-#: src/interface/Friends.tsx
-msgid "Unblock"
-msgstr ""
-
 #: components/app/menus/UserContextMenu.tsx
 msgid "Unblock user"
 msgstr "Avblockera användare"
@@ -5444,23 +3913,13 @@ msgid "Uncaught Stoat error: {0}"
 msgstr "Oupptäckt fel i Stoat: {0}"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-#: src/interface/navigation/UserBar.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Undeafen"
 msgstr "Ta bort dämpning"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Under review"
-msgstr ""
 
 #: components/app/menus/EmojiContextMenu.tsx
 msgid "Unfavourite emoji"
 msgstr ""
-
-#: components/app/menus/MessageContextMenu.tsx
-#: components/ui/components/utils/GifEmbed.tsx
-#~ msgid "Unfavourite Gif"
-#~ msgstr ""
 
 #: components/app/menus/MessageContextMenu.tsx
 #: components/ui/components/utils/GifEmbed.tsx
@@ -5471,22 +3930,10 @@ msgstr ""
 msgid "Unknown"
 msgstr "Okänd"
 
-#: components/markdown/plugins/customEmoji.tsx
-msgid "Unknown emote"
-msgstr ""
-
-#: components/markdown/plugins/mentions.tsx
-msgid "Unknown Role"
-msgstr ""
-
 #: components/markdown/plugins/anchors.tsx
 #: components/ui/components/features/messaging/composition/picker/EmojiPicker.tsx
 msgid "Unknown Server"
 msgstr "Okänd server"
-
-#: components/markdown/plugins/mentions.tsx
-msgid "Unknown User"
-msgstr ""
 
 #: components/modal/modals/ChannelToggleMature.tsx
 msgid "Unmark as mature"
@@ -5501,8 +3948,7 @@ msgid "Unmark this channel as mature?"
 msgstr "Avmarkera denna kanal som vuxenmaterial?"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
-#: components/ui/components/features/voice/callCard/AudioButtons.tsx
-#: src/interface/navigation/UserBar.tsx
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
 msgid "Unmute"
 msgstr ""
 
@@ -5535,31 +3981,10 @@ msgstr "Osänt meddelande"
 msgid "Unsolicited advertising or spam"
 msgstr "Oönskad reklam eller skräppost"
 
-#: components/ui/components/features/voice/callCard/CallQuality.tsx
-msgid "Unstable connection"
-msgstr ""
-
 #: components/app/menus/ServerContextMenu.tsx
 #: components/app/menus/shared/NotificationContextMenu.tsx
 msgid "Until I turn it back on"
 msgstr "Tills jag slår på den igen"
-
-#: components/app/interface/desktop/Titlebar.tsx
-msgid "Update"
-msgstr ""
-
-#: components/rtc/ForceUpdate.tsx
-msgid "Update now"
-msgstr ""
-
-#: components/rtc/ForceUpdate.tsx
-msgid "Updating Konkordh…"
-msgstr ""
-
-#: components/app/interface/desktop/Titlebar.tsx
-#: components/rtc/ForceUpdate.tsx
-msgid "Updating…"
-msgstr ""
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Upload Files"
@@ -5569,18 +3994,8 @@ msgstr "Ladda upp filer"
 msgid "Upload to Gifbox"
 msgstr ""
 
-#. placeholder {0}: file.file.name
-#: components/app/interface/channels/text/DraftMessage.tsx
-msgid "Uploading file `{0}`..."
-msgstr ""
-
 #: components/modal/modals/AvatarRadius.tsx
 msgid "Use"
-msgstr ""
-
-#. placeholder {0}: channel().name
-#: components/app/interface/settings/server/Overview.tsx
-msgid "Use #{0} for welcome and goodbye messages"
 msgstr ""
 
 #: components/modal/modals/JoinServer.tsx
@@ -5593,10 +4008,6 @@ msgstr ""
 
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 msgid "Use External Emojis"
-msgstr ""
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Use push to talk"
 msgstr ""
 
 #: components/app/interface/settings/user/Native.tsx
@@ -5617,8 +4028,8 @@ msgid "User broke a certain rule…"
 msgstr "Användaren bröt mot en viss regel…"
 
 #: components/app/interface/settings/server/Overview.tsx
-#~ msgid "User Joined"
-#~ msgstr "Användare gick med"
+msgid "User Joined"
+msgstr "Användare gick med"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "User Joined Call"
@@ -5629,8 +4040,8 @@ msgid "User Kicked"
 msgstr "Användare utsparkad"
 
 #: components/app/interface/settings/server/Overview.tsx
-#~ msgid "User Left"
-#~ msgstr "Användare lämnade"
+msgid "User Left"
+msgstr "Användare lämnade"
 
 #: components/app/interface/settings/user/notifications/Sounds.tsx
 msgid "User Left Call"
@@ -5697,6 +4108,7 @@ msgid "Verifying your account…"
 msgstr "Verifierar ditt konto…"
 
 #: components/app/interface/settings/user/Native.tsx
+#: components/app/interface/settings/UserSettings.tsx
 msgid "Version:"
 msgstr "Version:"
 
@@ -5709,8 +4121,8 @@ msgid "View Channel"
 msgstr "Se kanal"
 
 #: components/app/interface/settings/user/Feedback.tsx
-#~ msgid "View currently active bug reports here."
-#~ msgstr "Visa aktuella felrapporter här."
+msgid "View currently active bug reports here."
+msgstr "Visa aktuella felrapporter här."
 
 #: src/interface/channels/ChannelHeader.tsx
 msgid "View members"
@@ -5735,18 +4147,6 @@ msgstr ""
 msgid "Viewing older messages"
 msgstr "Visar äldre meddelanden"
 
-#: components/app/interface/settings/UserSettings.tsx
-msgid "VIP"
-msgstr ""
-
-#: components/rtc/StreamPlanNotice.tsx
-msgid "VIP active: 1440p and 60 FPS are now in your stream's quality menu."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "VIP terms and privacy"
-msgstr ""
-
 #: components/app/interface/settings/channel/permissions/ChannelPermissionsEditor.tsx
 #: components/app/interface/settings/UserSettings.tsx
 msgid "Voice"
@@ -5760,8 +4160,6 @@ msgstr ""
 msgid "Voice Channel"
 msgstr "Röstkanal"
 
-#: components/ui/components/features/voice/VoiceStatusPanel.tsx
-msgid "Voice connected"
 #: components/app/interface/settings/user/voice/VoiceChannelOptions.tsx
 msgid "Voice Channels"
 msgstr ""
@@ -5771,64 +4169,12 @@ msgid "Voice Processing"
 msgstr "Röstbehandling"
 
 #: components/app/menus/UserContextMenu.tsx
-#~ msgid "Volume"
-#~ msgstr "Volym"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Waiting for"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Waiting for the payment"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Waiting for the payment on Mercado Pago's page. Your VIP starts as soon as it is approved (Pix: right away; boleto: up to 3 days)."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Waiting for the payment on Mercado Pago's page. Your VIP starts as soon as it is approved."
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Waiting for the player"
-msgstr ""
+msgid "Volume"
+msgstr "Volym"
 
 #: components/app/interface/settings/user/profile/UserProfileEditor.tsx
 msgid "Want to change username?"
 msgstr "Vill du byta användarnamn?"
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Want to play?"
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "wants to play Minesweeper with you"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "wants to play with you"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Watch"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/WatchControls.tsx
-msgid "Watch stream"
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Watch the game"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/ParticipantTile.tsx
-#: components/ui/components/features/voice/callCard/WatchControls.tsx
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/VoiceChannelPreview.tsx
-msgid "Watching"
-msgstr ""
 
 #: src/AndroidNag.tsx
 msgid "We are working hard on optimising our web app for mobile."
@@ -5871,29 +4217,12 @@ msgstr "Webhookar"
 msgid "Welcome back"
 msgstr ""
 
-#: components/app/interface/settings/server/Overview.tsx
-msgid "Welcome messages (member joined)"
-msgstr ""
-
 #~ msgid "Welcome to"
 #~ msgstr "Välkommen till"
-
-#. placeholder {0}: name()
-#: components/ui/components/features/messaging/elements/ConversationStart.tsx
-msgid "Welcome to #{0}!"
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/SystemMessage.tsx
-msgid "Welcome, <0/>! 👋"
-msgstr ""
 
 #: components/auth/src/flows/FlowLogin.tsx
 #~ msgid "Welcome!"
 #~ msgstr "Välkommen!"
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "What VIP gives you"
-msgstr ""
 
 #: components/modal/modals/Changelog.tsx
 msgid "What's new"
@@ -5902,10 +4231,6 @@ msgstr "Det som är nytt"
 #: components/app/interface/settings/UserSettings.tsx
 msgid "What's New"
 msgstr "Det som är nytt"
-
-#: src/interface/home/Activity.tsx
-msgid "When a friend starts playing a game or joins a call, it will show up here."
-msgstr ""
 
 #: components/modal/modals/QuickSwitch.tsx
 msgid "Where would you like to go?"
@@ -5917,10 +4242,6 @@ msgstr "Om andra användare kan redigera dessa inställningar"
 
 #: components/i18n/errors.tsx
 msgid "Whoops, you're already logged in as this user!"
-msgstr ""
-
-#: components/modal/modals/ScreenSharePicker.tsx
-msgid "Windows"
 msgstr ""
 
 #. placeholder {0}: names.join(", ")
@@ -5944,11 +4265,6 @@ msgstr "Vill du skapa en ny grupp eller server?"
 msgid "Would you like to create a new server or join an existing one?"
 msgstr "Vill du skapa en ny server eller gå med i en befintlig?"
 
-#: src/interface/home/Activity.tsx
-#: src/interface/home/Blocks.tsx
-msgid "You"
-msgstr ""
-
 #: components/app/interface/settings/user/bots/MyBots.tsx
 msgid "You agree that your bot is subject to the Acceptable Usage Policy."
 msgstr "Du godkänner att din bot omfattas av policyn för acceptabel användning."
@@ -5969,30 +4285,13 @@ msgstr "Du är på väg att sparka ut {0}"
 msgid "You are banned from this server."
 msgstr "Du är bannlyst från denna server."
 
-#: components/ui/components/features/voice/callCard/MicTestPanel.tsx
-msgid "You are muted in the call while testing. Talk and listen to yourself."
-msgstr ""
-
-#. placeholder {0}: inLine()
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "You are number {0} in line"
-msgstr ""
-
-#: components/ui/components/features/voice/callCard/FallbackBanner.tsx
-msgid "You are on Stoat's voice server. Whoever is on Konkordh+ is in a separate call and can't hear you."
-msgstr ""
-
 #: components/ui/components/features/messaging/composition/MessageBox.tsx
 msgid "You are timed out and can't send messages right now."
 msgstr ""
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "You are VIP"
-msgstr ""
-
 #: src/interface/Home.tsx
-#~ msgid "You can also click the gear icon in the bottom left."
-#~ msgstr "Du kan också klicka på kugghjulet längst ner till vänster."
+msgid "You can also click the gear icon in the bottom left."
+msgstr "Du kan också klicka på kugghjulet längst ner till vänster."
 
 #~ msgid "You can also right-click the user icon in the top left, or left click it if you're already home."
 #~ msgstr "Du kan också högerklicka på användarikonen uppe till vänster, eller vänsterklicka om du redan är på hem-menyn."
@@ -6003,8 +4302,8 @@ msgstr "Du kan öppna den senare igen, men den kommer att försvinna för er bå
 
 #: components/app/interface/settings/user/Feedback.tsx
 #: src/interface/Home.tsx
-#~ msgid "You can report issues and discuss improvements with us directly here."
-#~ msgstr "Du kan rapportera problem och diskutera förbättringar med oss direkt här."
+msgid "You can report issues and discuss improvements with us directly here."
+msgstr "Du kan rapportera problem och diskutera förbättringar med oss direkt här."
 
 #: components/app/interface/settings/shared/Discoverable.tsx
 msgid "You can request again below"
@@ -6024,10 +4323,6 @@ msgstr "Du kan inte ha fler än {0} kanaler på den här servern."
 #: components/i18n/errors.tsx
 msgid "You can't have more than {0} emojis on this server."
 msgstr "Du kan inte ha fler än {0} emojis på den här servern."
-
-#: src/interface/navigation/channels/ServerSidebar.tsx
-msgid "You can't move this person to that call."
-msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "You cannot give yourself missing permissions."
@@ -6083,10 +4378,6 @@ msgstr "Du har blivit utelåst för att du angett fel lösenord för många gån
 msgid "You have this user blocked."
 msgstr "Du har blockerat den här användaren."
 
-#: components/rtc/state.tsx
-msgid "You left this call: your account joined a call on another device (or lost access to this one)."
-msgstr ""
-
 #: components/ui/components/design/LoadingScreen.tsx
 msgid "You may be experiencing connection issues."
 msgstr ""
@@ -6099,29 +4390,9 @@ msgstr ""
 msgid "You muted this user."
 msgstr "Du har tystat den här användaren."
 
-#: components/app/interface/settings/user/Vip.tsx
-msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind before sharing your screen with it? Ask for a refund within 7 days."
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-#~ msgid "You pay on Mercado Pago's page: Konkordh never sees your card or bank details. Buying again adds the days to the ones you have. Changed your mind? Ask for a refund within 7 days."
-#~ msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "You stream up to 1080p at 30 FPS. VIP is coming soon."
-msgstr ""
-
 #: components/auth/src/flows/FlowHome.tsx
 #~ msgid "You were logged out!"
 #~ msgstr "Du har loggats ut!"
-
-#: components/rtc/AfkMove.tsx
-msgid "You were moved to AFK after an hour without talking or streaming."
-msgstr ""
-
-#: components/rtc/SessionRestore.tsx
-msgid "You were streaming before the page reloaded."
-msgstr ""
 
 #: src/interface/navigation/servers/UserMenu.tsx
 msgid "You will not receive any notifications"
@@ -6199,31 +4470,9 @@ msgstr "Din diskriminatorändring har begränsats, försök igen senare."
 msgid "Your email stays private"
 msgstr ""
 
-#: src/interface/home/Blocks.tsx
-msgid "Your games aren't being counted: showing your games is off in the settings."
-msgstr ""
-
-#. placeholder {0}: level().height
-#. placeholder {1}: level().fps
-#: components/rtc/StreamFitNotice.tsx
-msgid "Your internet can't send more right now: streaming at {0}p {1} FPS. It goes back up by itself."
-msgstr ""
-
 #: components/i18n/errors.tsx
 msgid "Your message is too long, please remove some characters and try again."
 msgstr "Ditt meddelande är för långt, vänligen ta bort några tecken och försök igen."
-
-#: components/app/interface/settings/user/voice/PushToTalkOptions.tsx
-msgid "Your microphone only sends while you hold the key. In the desktop app it also works while another window (a game) has focus."
-msgstr ""
-
-#: components/ui/components/features/messaging/elements/ConversationStart.tsx
-msgid "Your notes"
-msgstr ""
-
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Your purchases"
-msgstr ""
 
 #: components/modal/modals/MFARecovery.tsx
 msgid "Your recovery codes"
@@ -6237,44 +4486,10 @@ msgstr ""
 msgid "Your role ranking is too low to take this action."
 msgstr "Din roll är för låg för att utföra den här åtgärden."
 
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-msgid "Your saved games"
-msgstr ""
-
 #: components/i18n/errors.tsx
 msgid "Your session ended, possibly because you logged out on another device. Log in again to continue."
-msgstr ""
-
-#: components/app/interface/settings/user/voice/ScreenShareOptions.tsx
-msgid "Your stream goes straight from your computer to the first viewers (and you watch others the same way), with less delay and no server in between. People connected directly can see your IP address."
-msgstr ""
-
-#: components/ui/components/features/voice/games/GameNotices.tsx
-msgid "Your turn to play Minesweeper!"
-msgstr ""
-
-#: components/ui/components/features/voice/games/CallGamesView.tsx
-#: components/ui/components/features/voice/games/GameTile.tsx
-msgid "Your turn!"
 msgstr ""
 
 #: components/i18n/errors.tsx
 msgid "Your user has already been created? Try logging in again or refreshing the app."
 msgstr "Har din användare redan skapats? Försök att logga in igen eller uppdatera appen."
-
-#: components/rtc/StreamPlanNotice.tsx
-msgid "Your VIP ended: your stream went to the free plan (up to 1080p at 30 FPS)."
-msgstr ""
-
-#. placeholder {0}: day(until())
-#: components/app/interface/settings/user/Vip.tsx
-msgid "Your VIP lasts until {0}."
-msgstr ""
-
-#: src/interface/home/Blocks.tsx
-msgid "Your week"
-msgstr ""
-
-#: components/app/interface/settings/user/Cosmetics.tsx
-msgid "Yours"
-msgstr ""

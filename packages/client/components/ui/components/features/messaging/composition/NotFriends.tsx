@@ -1,7 +1,7 @@
 import { Match, Show, Switch, createSignal } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import type { User } from "stoat.js";
+import type { User } from "@stoat/lib";
 import { css } from "styled-system/css";
 
 import { Button } from "@revolt/ui";

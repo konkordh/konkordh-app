@@ -10,9 +10,9 @@ import { render } from "solid-js/web";
 
 import { attachDevtoolsOverlay } from "@solid-devtools/overlay";
 import { Navigate, Route, Router, useParams } from "@solidjs/router";
+import { PublicBot, PublicChannelInvite } from "@stoat/lib";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import "mdui/mdui.css";
-import { PublicBot, PublicChannelInvite } from "stoat.js";
 
 // Konkord: only the outlined icons are used (the whole package preloaded all
 // three styles, 12 MB), and only those the app shows (src/fonts/icons.css)
@@ -60,6 +60,7 @@ import { ChannelPage } from "./interface/channels/ChannelPage";
 import "./serviceWorkerInterface";
 
 import { installAndroidBackButton } from "@revolt/common/lib/androidBack";
+import { installAndroidSave } from "@revolt/common/lib/share";
 import { installStoatPatience } from "@revolt/common/lib/stoatPatience";
 import { installErrorReports, reportLevel } from "@revolt/rtc/errorReports";
 import { installGraphicsReports } from "@revolt/rtc/graphicsReport";
@@ -72,6 +73,8 @@ import { gpuName } from "@revolt/rtc/streamCrash";
 installStoatPatience();
 // Konkord: back button of the Android app, see common/lib/androidBack.ts
 installAndroidBackButton();
+// Konkord: "save" links of the Android app (a picture into the gallery)
+installAndroidSave();
 // Konkord: reports of what breaks, see rtc/errorReports.ts
 installErrorReports((report) => konkordVoice.reportError(report));
 // Konkord: what the app runs on (graphics card, screens, processor)

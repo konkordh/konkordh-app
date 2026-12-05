@@ -27,22 +27,17 @@ export type EaseTick = {
 };
 
 /**
- * The computer (not the internet, not a still screen) can't keep up
+ * The computer (not the internet, not a still screen) can't keep up: only
+ * when something says so, the browser's encoder ("cpu") or our shared encode
+ * dropping frames (directStream.ts reports that as "cpu" too). Fewer frames
+ * out than the capture gives, with nothing blaming the computer, is not
+ * enough ("Seu PC estava pesado" three times on a strong PC,
+ * every report limit none, capture 48+: an internet dip looks the same, and
+ * the direct path compared its encode with the server track's capture).
  */
 export function struggling(tick: EaseTick) {
   if (tick.targetFps <= 30) return false;
-  // the upload: streamFit lowers the frames itself, and brings them back
-  if (tick.limit === "bandwidth") return false;
-  if (tick.limit === "cpu") return true;
-  // the capture delivers, the encoder sends much fewer: it can't keep up.
-  // (few frames from the capture is a still screen, or the game's window
-  // not giving any: a lower frame rate wouldn't help that)
-  return (
-    tick.captureFps !== undefined &&
-    tick.captureFps >= tick.targetFps * 0.8 &&
-    tick.fps > 0 &&
-    tick.fps < tick.targetFps * 0.7
-  );
+  return tick.limit === "cpu";
 }
 
 export class StreamEase {

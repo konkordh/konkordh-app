@@ -2,7 +2,7 @@ import { Trans } from "@lingui/solid/macro";
 
 import { useVoice } from "@revolt/rtc";
 import { useState } from "@revolt/state";
-import { ScreenShareQualityName } from "@revolt/state/stores/Voice";
+import { ScreenShareQualityName, startsAt30 } from "@revolt/state/stores/Voice";
 import {
   CategoryButton,
   CategorySelectOption,
@@ -27,17 +27,21 @@ export function ScreenShareOptions() {
         <CategoryButton.Select
           icon={<Symbol>screen_share</Symbol>}
           title={<Trans>Select screen share quality</Trans>}
+          // Konkord: streams start at 30 FPS, 60 is picked
+          // for the stream: no 60 here
           options={
             Object.fromEntries(
-              Object.keys(qualities).map((name) => [
-                name,
-                {
-                  title: qualities[name as ScreenShareQualityName]!.fullName,
-                },
-              ]),
+              (Object.keys(qualities) as ScreenShareQualityName[])
+                .filter((name) => startsAt30(name) === name)
+                .map((name) => [
+                  name,
+                  {
+                    title: qualities[name as ScreenShareQualityName]!.fullName,
+                  },
+                ]),
             ) as { [key in ScreenShareQualityName]: CategorySelectOption }
           }
-          value={voice.screenShareQuality}
+          value={startsAt30(voice.screenShareQuality || "low")}
           onUpdate={(ns) => (voice.screenShareQuality = ns)}
         />
         <CategoryButton

@@ -1,7 +1,7 @@
 import { Show } from "solid-js";
 
 import { useNavigate } from "@solidjs/router";
-import type { User } from "stoat.js";
+import type { User } from "@stoat/lib";
 import { css } from "styled-system/css";
 
 import { useClient } from "@revolt/client";
@@ -64,7 +64,7 @@ export function ProfileActivity(props: { user: User; onClose?: () => void }) {
             </Symbol>
             <div class={text}>
               <span class={title}>
-                {call()?.streaming ? "Transmitindo agora" : "Em call"}
+                {call()?.streaming ? "Transmitindo agora" : "Em chamada"}
               </span>
               <span class={detail}>
                 {where().name}

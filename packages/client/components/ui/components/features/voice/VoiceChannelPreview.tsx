@@ -17,7 +17,7 @@ import {
 
 import { useLingui } from "@lingui/solid/macro";
 import { Track } from "livekit-client";
-import { Channel, VoiceParticipant } from "stoat.js";
+import { Channel, VoiceParticipant } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -445,10 +445,12 @@ function CommonUser(props: {
           </Symbol>
         </span>
       </Show>
-      {/* Konkord: standing still in the channel list (it plays in the call) */}
+      {/* Konkord: the same animated photo as the call and the member list,
+          playing the same frame (still here and moving in the
+          call looked out of step) */}
       <Avatar
         size={PERSON_AVATAR}
-        src={user().stillAvatar}
+        src={user().avatar}
         fallback={user().username}
         decoration={worn()?.decoration}
       />{" "}
@@ -549,7 +551,7 @@ export function CallDuration(props: { channel: Channel }) {
           use:floating={{
             tooltip: {
               placement: "top",
-              content: `Call desde ${new Date(at()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
+              content: `Chamada desde ${new Date(at()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
             },
           }}
         >

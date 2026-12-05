@@ -2,7 +2,7 @@ import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 
 import { Plural, Trans, useLingui } from "@lingui/solid/macro";
 import { VirtualContainer } from "@minht11/solid-virtual-container";
-import { Channel, ServerMember, User } from "stoat.js";
+import { Channel, ServerMember, User } from "@stoat/lib";
 import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -509,8 +509,8 @@ function Member(props: {
 
   const timedOut = createIsTimedOut(() => props.member?.timeout);
 
-  // Konkord: an animated photo plays only with the pointer on the row, and
-  // the person's card opens left of the list
+  // Konkord: the name style plays with the pointer on the row, and the
+  // person's card opens left of the list
   const [hover, setHover] = createSignal(false);
   const profileHover = useProfileHover({
     user: () => props.user ?? props.member?.user,
@@ -574,7 +574,10 @@ function Member(props: {
             }}
           >
             <Avatar
-              src={hover() ? user().avatar : user().stillAvatar}
+              // Konkord: the same animated photo as the call, the card and the
+              // call list, so all play the same frame from one copy (one place
+              // starting over after another looked off)
+              src={user().avatar}
               size={PERSON_AVATAR}
               holepunch="bottom-right"
               overlay={
@@ -596,6 +599,7 @@ function Member(props: {
                 colour={user().colour!}
                 nameStyle={worn()?.namestyle?.style}
                 nameStylePlays={hover()}
+                vipOf={(props.user ?? props.member?.user)?.id}
                 owner={
                   !!props.member &&
                   props.member.server?.ownerId === props.member.id.user

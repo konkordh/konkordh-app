@@ -2,7 +2,7 @@ import { createFormControl, createFormGroup } from "solid-forms";
 import { For, Show, createEffect, on } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import type { API } from "stoat.js";
+import type { API } from "@stoat/lib";
 
 import { useClient } from "@revolt/client";
 import { useInstance } from "@revolt/instance";
@@ -23,7 +23,6 @@ import {
   keepOriginal,
   originalKey,
 } from "@revolt/modal/modals/decorate/pictures";
-import { GroupVoiceNote } from "@revolt/ui/components/features/voice/GroupVoiceNote";
 
 import { ServerSettingsProps } from "../ServerSettings";
 
@@ -278,11 +277,6 @@ export default function ServerOverview(props: ServerSettingsProps) {
 
   return (
     <Column gap="xl">
-      {/* Konkord: whose voice server this group's calls use */}
-      <GroupVoiceNote
-        serverId={props.server.id}
-        owner={props.server.owner?.self ?? false}
-      />
       <form onSubmit={submit}>
         <Column>
           <Form2.FileInput

@@ -2,7 +2,7 @@ import { ParticipantEvent } from "livekit-client";
 import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
-import { Channel } from "stoat.js";
+import { Channel } from "@stoat/lib";
 
 import { IconButton } from "@revolt/ui/components/design";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";

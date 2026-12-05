@@ -12,7 +12,7 @@ import {
 } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
-import type { Channel, Server, ServerFlags } from "stoat.js";
+import type { Channel, Server, ServerFlags } from "@stoat/lib";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 

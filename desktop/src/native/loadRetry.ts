@@ -6,6 +6,11 @@ import { log } from "./recovery";
 export const LOAD_RETRY_MS = [3_000, 6_000, 12_000, 30_000];
 
 /**
+ * Konkord: a load that neither finishes nor fails by then counts as failed
+ */
+export const LOAD_STALL_MS = 20_000;
+
+/**
  * Konkord: the app's page didn't load (no internet on a first start, the
  * server down; usually the page's own cache opens it offline). Instead of an
  * empty black window: a page saying so, counting down, which loads the app
@@ -23,6 +28,7 @@ export function retryFailedLoads(
   let tries = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let poll: ReturnType<typeof setInterval> | undefined;
+  let stall: ReturnType<typeof setTimeout> | undefined;
   /** the load going on failed (Chromium's error page "finishes" too) */
   let failed = false;
   const contents = window.webContents;
@@ -37,7 +43,8 @@ export function retryFailedLoads(
   const stop = () => {
     clearTimeout(timer);
     clearInterval(poll);
-    timer = poll = undefined;
+    clearTimeout(stall);
+    timer = poll = stall = undefined;
   };
 
   const loadApp = () => {
@@ -50,8 +57,16 @@ export function retryFailedLoads(
   };
 
   contents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument && isApp(details.url))
-      failed = false;
+    if (!details.isMainFrame || details.isSameDocument || !isApp(details.url))
+      return;
+    failed = false;
+    clearTimeout(stall);
+    stall = setTimeout(() => {
+      log(
+        `window: the page neither loaded nor failed in ${LOAD_STALL_MS / 1000} s`,
+      );
+      showFailure();
+    }, LOAD_STALL_MS);
   });
 
   /** the "no connection" (or "server down") page, then the app again */
@@ -102,7 +117,9 @@ export function retryFailedLoads(
 
   // only a load without a failure starts the waits over
   contents.on("did-finish-load", () => {
-    if (!failed && isApp(contents.getURL())) tries = 0;
+    if (!isApp(contents.getURL())) return;
+    clearTimeout(stall);
+    if (!failed) tries = 0;
   });
 
   // the buttons on the "no connection" page (it has no Node or preload)

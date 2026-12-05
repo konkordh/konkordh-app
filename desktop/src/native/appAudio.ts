@@ -11,6 +11,8 @@ import {
   utilityProcess,
 } from "electron";
 
+import { captureGain } from "./captureGain";
+
 /**
  * Konkord: audio of single programs for streams (Windows 10 2004+ only).
  *
@@ -54,7 +56,12 @@ let helperBuffer = "";
 function helperPath() {
   return app.isPackaged
     ? join(process.resourcesPath, "konkord-audio-helper.exe")
-    : join(app.getAppPath(), "native", "audio-helper", "konkord-audio-helper.exe");
+    : join(
+        app.getAppPath(),
+        "native",
+        "audio-helper",
+        "konkord-audio-helper.exe",
+      );
 }
 
 /**
@@ -192,6 +199,8 @@ function getWorker() {
       if (worker === child) {
         worker = undefined;
         workerReady = undefined;
+        // (a new worker starts with no gain)
+        sentGain = 1;
       }
       // every capture ended with it
       for (const id of [...owners.keys()]) ended(id, "capture stopped");
@@ -202,20 +211,56 @@ function getWorker() {
 
 /** What Windows' volume mixer calls the capture's audio session */
 const CAPTURE_LABEL = "Konkordh (som da live)";
+/**
+ * how often, while capturing, the mixer is looked at
+ */
+const MIXER_EVERY_MS = 250;
+
+let mixerTimer: ReturnType<typeof setInterval> | undefined;
+let mixerBusy = false;
+let sentGain = 1;
+
+/** one look at the mixer: the capture joins the app's entry, the gain follows */
+function lookAtMixer() {
+  if (owners.size === 0) return watchMixer();
+  const pid = worker?.pid;
+  if (!pid || mixerBusy) return;
+  mixerBusy = true;
+  void ask(`merge ${pid} ${process.pid} ${CAPTURE_LABEL}`)
+    .then((line) => {
+      const answer = JSON.parse(line) as { volume?: unknown; muted?: unknown };
+      const gain = captureGain(answer.volume, answer.muted);
+      // (no volume in the answer: an error of the helper, the gain stays)
+      if (gain !== undefined && gain !== sentGain && worker?.pid === pid) {
+        sentGain = gain;
+        worker.postMessage({ type: "gain", value: gain });
+      }
+    })
+    .catch(() => {})
+    .finally(() => (mixerBusy = false));
+}
 
 /**
- * Konkord: capturing other programs' sound opens an audio session of ours,
- * which Windows' volume mixer lists as a second "Konkordh". It gets a name
- * of its own, a moment after each
- * capture starts (the session only exists once the capture is running)
+ * Konkord: capturing other programs' sound opens audio sessions of ours,
+ * which Windows' volume mixer listed as a second "Konkordh". While a capture runs they
+ * join the app's own entry (one "Konkordh"; helper "merge",
+ * again and again: the sessions only exist once the capture is running,
+ * and the app's own may come later), and that entry's volume is undone on
+ * what is captured (captureGain.ts): the stream sounds the same whatever
+ * the mixer says. With no session of the app yet, or the app muted there,
+ * the capture keeps a name of its own (and is never muted). A capture
+ * starting looks at once (the gain of the last one may not fit it)
  */
-function labelCapture() {
-  for (const delay of [1500, 5000]) {
-    setTimeout(() => {
-      const pid = worker?.pid;
-      if (pid) void ask(`label ${pid} ${CAPTURE_LABEL}`).catch(() => {});
-    }, delay).unref();
+function watchMixer(starting = false) {
+  if (owners.size === 0) {
+    if (mixerTimer) clearInterval(mixerTimer);
+    mixerTimer = undefined;
+    return;
   }
+  if (starting) lookAtMixer();
+  if (mixerTimer) return;
+  mixerTimer = setInterval(lookAtMixer, MIXER_EVERY_MS);
+  mixerTimer.unref();
 }
 
 let supportCheck: Promise<boolean> | undefined;
@@ -345,7 +390,7 @@ export function initAppAudio() {
         [port1],
       );
       event.sender.postMessage("appAudio:port", { id }, [port2]);
-      labelCapture();
+      watchMixer(true);
     },
   );
 

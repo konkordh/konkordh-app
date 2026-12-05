@@ -6,6 +6,8 @@
  */
 import { createSignal } from "solid-js";
 
+import { asleep } from "@revolt/ui/components/utils/sleep";
+
 import { type Worn } from "./cosmeticItems";
 import { konkordVoice } from "./konkordVoice";
 
@@ -76,6 +78,9 @@ let askingChanges = false;
  */
 export async function askChanges() {
   if (typeof document !== "undefined" && document.hidden) return;
+  // Konkord: nobody at the computer (sleep.ts): asked again within
+  // CHANGES_EVERY_MS of coming back
+  if (asleep()) return;
   if (!konkordVoice.canReport() || askingChanges) return;
   askingChanges = true;
   try {

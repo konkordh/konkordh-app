@@ -280,6 +280,32 @@ export function SessionRestore() {
 }
 
 // Konkord: at the top, the call controls sit at the bottom centre
+/**
+ * Konkord: the call's notices one under the other (two at once covered each
+ * other: the stream lowered for the upload and people in line, say)
+ */
+export const BannerStack = styled("div", {
+  base: {
+    position: "fixed",
+    top: "56px",
+    left: "50%",
+    transform: "translateX(-50%)",
+    zIndex: 1000,
+    maxWidth: "calc(100vw - 32px)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "var(--gap-sm)",
+    pointerEvents: "none",
+    "& > *": {
+      position: "static",
+      transform: "none",
+      maxWidth: "100%",
+      pointerEvents: "auto",
+    },
+  },
+});
+
 export const Banner = styled("div", {
   base: {
     position: "fixed",

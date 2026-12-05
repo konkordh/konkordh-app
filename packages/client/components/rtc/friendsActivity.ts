@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 
-import type { Client, User } from "stoat.js";
+import type { Client, User } from "@stoat/lib";
 
 import { desktopLog } from "../common/lib/desktopLog";
 

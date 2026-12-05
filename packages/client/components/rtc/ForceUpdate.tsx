@@ -32,14 +32,9 @@ import {
 } from "../../src/serviceWorkerInterface";
 
 import { konkordVoice } from "./konkordVoice";
+import { isPushWorkerScope } from "./pushWorkerScope";
 import { Banner } from "./SessionRestore";
 import { useVoice } from "./state";
-
-/**
- * In the scope of each account's push worker (`PushPrefix` in
- * client/NotificationsController.ts)
- */
-const PUSH_WORKER_SCOPE = "/?@";
 
 /**
  * Konkord: updates don't interrupt anyone. A new version of the site waits until
@@ -121,11 +116,11 @@ export function reloadToUpdate(now = Date.now()) {
       const registrations = await navigator.serviceWorker
         ?.getRegistrations()
         .catch(() => []);
-      // (not each account's push worker, Stoat 0.17: without it nothing
+      // (not each account's push worker, see pushWorkerScope.ts: without it nothing
       // notifies with the app closed until the next click in the app)
       await Promise.all(
         (registrations ?? [])
-          .filter((r) => !r.scope.includes(PUSH_WORKER_SCOPE))
+          .filter((r) => !isPushWorkerScope(r.scope))
           .map((r) => r.unregister()),
       );
       const names = await caches?.keys().catch(() => [] as string[]);

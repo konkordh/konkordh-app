@@ -2,6 +2,7 @@ import { decodesLocally } from "./encoderCheck";
 import { captureOf } from "./evenFrames";
 import { prefersH264Encoding } from "./h264Hardware";
 import { ParameterSets } from "./h264ParameterSets";
+import { HIGH_SHARE } from "./streamBitrates";
 
 /**
  * Konkord: one encode of our stream for every direct viewer.
@@ -92,7 +93,16 @@ type Viewer = {
   ownStarted: boolean;
 };
 
-export type SharedTarget = { height: number; fps: number; bitrate: number };
+export type SharedTarget = {
+  height: number;
+  fps: number;
+  /** the table's bitrate for this size and frame rate (Baseline's) */
+  bitrate: number;
+  /**
+   * Konkord: the most the slowest link carries
+   */
+  cap?: number;
+};
 
 export type SharedStats = {
   width: number;
@@ -123,10 +133,30 @@ export type SharedStats = {
 };
 
 /**
- * H.264 Constrained Baseline, the profile every browser decodes (Firefox
- * receives with OpenH264, Baseline only); level 5.1 covers 1440p60
+ * Konkord: H.264 High first:
+ * the same picture with 20-25 % fewer bits (image quality VMAF measured on
+ * the RTX 3070 and the Ryzen's Radeon, see HIGH_SHARE), and the
+ * decoders take it whatever profile the connection named (Chrome, Edge,
+ * Firefox measured). Then Constrained Baseline, the profile every encoder
+ * makes (Chrome's on the processor makes only that); level 5.1 covers
+ * 1440p60
  */
-const CODECS = ["avc1.42e033", "avc1.42e02a", "avc1.42e01f"];
+const HIGH_CODECS = ["avc1.640033", "avc1.64002a", "avc1.64001f"];
+const BASELINE_CODECS = ["avc1.42e033", "avc1.42e02a", "avc1.42e01f"];
+const CODECS = [...HIGH_CODECS, ...BASELINE_CODECS];
+
+/**
+ * Konkord: High failed on this computer (no picture, an error): no new
+ * shared encode tries it again while the app is open
+ */
+let highFailed = false;
+
+/** Konkord: the bitrate an encoder of this codec gets for the table's one */
+export function codecBitrate(codec: string, bitrate: number) {
+  return HIGH_CODECS.includes(codec)
+    ? Math.round(bitrate * HIGH_SHARE)
+    : bitrate;
+}
 
 /** A window being dragged changes size all the time: one new size this often */
 const RESIZE_EVERY_MS = 200;
@@ -212,6 +242,39 @@ function framesOf(track: MediaStreamTrack) {
   return new Processor({ track }).readable.getReader();
 }
 
+/**
+ * Konkord: one connection's encoded frames (createEncodedStreams works once
+ * per sender), handed to whichever shared encoder carries this viewer now.
+ * With a second, smaller encode (everyone at the size of their
+ * own screen) a viewer moves between the two.
+ */
+export class SenderPort {
+  /** What takes the connection's frames now (nothing: they're dropped) */
+  handle?: (
+    frame: RTCEncodedVideoFrame,
+    controller: TransformStreamDefaultController<RTCEncodedVideoFrame>,
+  ) => void;
+
+  constructor(readonly sender: RTCRtpSender) {
+    const { readable, writable } = (
+      sender as RTCRtpSender & {
+        createEncodedStreams(): {
+          readable: ReadableStream<RTCEncodedVideoFrame>;
+          writable: WritableStream<RTCEncodedVideoFrame>;
+        };
+      }
+    ).createEncodedStreams();
+    void readable
+      .pipeThrough(
+        new TransformStream<RTCEncodedVideoFrame, RTCEncodedVideoFrame>({
+          transform: (frame, controller) => this.handle?.(frame, controller),
+        }),
+      )
+      .pipeTo(writable)
+      .catch(() => {});
+  }
+}
+
 export class SharedEncoder {
   /** The stand-in track given to every direct connection */
   readonly track: MediaStreamTrack;
@@ -259,6 +322,8 @@ export class SharedEncoder {
    * frame requests: the processor's from then on (see encoderCheck.ts)
    */
   #noHardware = false;
+  /** Konkord: the bitrate asked of the encoder now (High's is smaller) */
+  #wantedBitrate = 0;
   /** Konkord: what the encoder runs (codec, card or processor, size) */
   #signature = "";
   /** Konkord: the next key frame is decoded here first (a new setup) */
@@ -314,18 +379,40 @@ export class SharedEncoder {
     this.#standIn = canvas.getContext("2d")!;
     this.track = canvas.captureStream(0).getVideoTracks()[0];
 
-    this.#encoder = new VideoEncoder({
-      output: (chunk) => this.#output(chunk),
-      error: (error) => {
-        if (this.#closed) return;
-        this.close();
-        this.#onError(error);
-      },
-    });
+    this.#encoder = this.#newEncoder();
 
     this.#reader = framesOf(this.#scaled);
     this.#watchdog = setInterval(() => this.#checkStall(), 1000);
     void this.#start();
+  }
+
+  #newEncoder() {
+    const encoder: VideoEncoder = new VideoEncoder({
+      output: (chunk) => this.#output(chunk),
+      error: (error) => {
+        if (this.#closed || encoder !== this.#encoder) return;
+        // Konkord: High failing on this card: a new encoder in Baseline (an
+        // encoder that failed is closed for good)
+        // (not when the browser took an unused encoder back: QuotaExceededError,
+        // the streamer in a game; directStream starts a new one in High)
+        if (
+          !highFailed &&
+          HIGH_CODECS.includes(this.#codec) &&
+          error.name !== "QuotaExceededError"
+        ) {
+          console.warn(
+            `[konkord] shared encode failed in High (${error.message}): H.264 Baseline from now on`,
+          );
+          highFailed = true;
+          this.#encoder = this.#newEncoder();
+          this.#restartEncoder();
+          return;
+        }
+        this.close();
+        this.#onError(error);
+      },
+    });
+    return encoder;
   }
 
   async #start() {
@@ -361,9 +448,11 @@ export class SharedEncoder {
     // Konkord: compared with what the encoder runs, not with the last ask
     // (small drops one after another never reached it); a drop applies
     // right away (the link can't carry more), a rise when worth it
+    const wanted = (t: SharedTarget) =>
+      Math.min(codecBitrate(this.#codec, t.bitrate), t.cap ?? Infinity);
     const bitrateChanged =
-      target.bitrate < applied.bitrate * 0.92 ||
-      target.bitrate > applied.bitrate * 1.15;
+      wanted(target) < wanted(applied) * 0.92 ||
+      wanted(target) > wanted(applied) * 1.15;
     if (
       target.height !== applied.height ||
       target.fps !== applied.fps ||
@@ -431,38 +520,46 @@ export class SharedEncoder {
       hardwareAcceleration: HardwareAcceleration;
       rate: boolean;
     };
-    const tries = CODECS.flatMap(
-      (codec): Try[] =>
-        (this.#noHardware
-          ? (["prefer-software", "no-preference"] as const)
-          : (["prefer-hardware", "no-preference"] as const)
-        ).flatMap((hardwareAcceleration): Try[] =>
-          hardwareAcceleration === "prefer-hardware" &&
-          !this.#noRateOff &&
-          outWidth * outHeight * fps <= LEVEL_MAX_PIXEL_RATE
-            ? [
-                { codec, hardwareAcceleration, rate: true },
-                { codec, hardwareAcceleration, rate: false },
-              ]
-            : [{ codec, hardwareAcceleration, rate: true }],
-        ),
-      // the asked one (card, or processor after a failed check) before
-      // "whatever the browser picks", for every codec
-    ).sort(
-      (a, b) =>
-        Number(a.hardwareAcceleration === "no-preference") -
-        Number(b.hardwareAcceleration === "no-preference"),
-    );
+    const tries = CODECS.filter(
+      (codec) => !highFailed || !HIGH_CODECS.includes(codec),
+    )
+      .flatMap(
+        (codec): Try[] =>
+          (this.#noHardware
+            ? (["prefer-software", "no-preference"] as const)
+            : (["prefer-hardware", "no-preference"] as const)
+          ).flatMap((hardwareAcceleration): Try[] =>
+            hardwareAcceleration === "prefer-hardware" &&
+            !this.#noRateOff &&
+            outWidth * outHeight * fps <= LEVEL_MAX_PIXEL_RATE
+              ? [
+                  { codec, hardwareAcceleration, rate: true },
+                  { codec, hardwareAcceleration, rate: false },
+                ]
+              : [{ codec, hardwareAcceleration, rate: true }],
+          ),
+        // the asked one (card, or processor after a failed check) before
+        // "whatever the browser picks", for every codec
+      )
+      .sort(
+        (a, b) =>
+          Number(a.hardwareAcceleration === "no-preference") -
+          Number(b.hardwareAcceleration === "no-preference"),
+      );
     for (const { codec, hardwareAcceleration, rate } of tries) {
+      const wanted = Math.min(
+        codecBitrate(codec, target.bitrate),
+        target.cap ?? Infinity,
+      );
       const config: VideoEncoderConfig = {
         codec,
         width: outWidth,
         height: outHeight,
         bitrate: rate
-          ? target.bitrate
+          ? wanted
           : this.#countsThirty
-            ? Math.round((target.bitrate * 30) / Math.max(30, fps))
-            : target.bitrate,
+            ? Math.round((wanted * 30) / Math.max(30, fps))
+            : wanted,
         ...(rate ? { framerate: fps } : {}),
         hardwareAcceleration,
         latencyMode: "realtime",
@@ -476,6 +573,8 @@ export class SharedEncoder {
       const support = await VideoEncoder.isConfigSupported(config);
       if (!support.supported) continue;
       if (this.#closed) return;
+      // (High failed while this was asked: Baseline next)
+      if (highFailed && HIGH_CODECS.includes(codec)) continue;
       if (
         codec !== this.#codec ||
         outWidth !== this.#size.width ||
@@ -506,7 +605,8 @@ export class SharedEncoder {
       this.#signature = signature;
       this.#codec = codec;
       this.#size = { width: outWidth, height: outHeight };
-      this.#encoderConfig = `${codec} ${hardwareAcceleration}${rate ? "" : " no-rate"} ${target.bitrate}`;
+      this.#encoderConfig = `${codec} ${hardwareAcceleration}${rate ? "" : " no-rate"} ${wanted}`;
+      this.#wantedBitrate = wanted;
       this.#noRate = !rate;
       this.#encoder.configure(config);
       this.#applied = target;
@@ -857,6 +957,14 @@ export class SharedEncoder {
   /** Konkord: the processor's encoder next; already on it, give up */
   #fallBack(error: Error) {
     if (this.#closed) return;
+    // Konkord: High first gives way to Baseline on the same encoder
+    if (!highFailed && HIGH_CODECS.includes(this.#codec)) {
+      console.warn(`[konkord] ${error.message}: H.264 Baseline from now on`);
+      highFailed = true;
+      this.#keysIgnored = 0;
+      this.#restartEncoder();
+      return;
+    }
     if (this.#noHardware || !this.#encoderConfig.includes("prefer-hardware")) {
       this.close();
       this.#onError(error);
@@ -943,15 +1051,31 @@ export class SharedEncoder {
    * starting on the card again left that viewer seconds without a picture,
    * every time
    */
+  /** Konkord: of the table's bitrate, what this encoder's codec needs (High 0.8) */
+  get bitrateShare() {
+    return HIGH_CODECS.includes(this.#codec) ? HIGH_SHARE : 1;
+  }
+
   get noHardware() {
     return this.#noHardware;
+  }
+
+  /** Konkord: the height it encodes at now (before the first frame: the one asked) */
+  get height() {
+    return this.#size.height || this.#target.height;
+  }
+
+  /** Konkord: encoding on the graphics card now (a second encode costs little) */
+  get onCard() {
+    return !this.#noHardware && this.#encoderConfig.includes("prefer-hardware");
   }
 
   /**
    * Send through this connection's sender (made on a connection created
    * with encodedInsertableStreams); returns the controls for this viewer
    */
-  attach(sender: RTCRtpSender) {
+  attach(target: RTCRtpSender | SenderPort) {
+    const port = target instanceof SenderPort ? target : new SenderPort(target);
     const viewer: Viewer = {
       ready: false,
       queue: [],
@@ -964,59 +1088,46 @@ export class SharedEncoder {
     };
     this.#viewers.add(viewer);
 
-    const { readable, writable } = (
-      sender as RTCRtpSender & {
-        createEncodedStreams(): {
-          readable: ReadableStream<RTCEncodedVideoFrame>;
-          writable: WritableStream<RTCEncodedVideoFrame>;
-        };
-      }
-    ).createEncodedStreams();
     let first = true;
-    void readable
-      .pipeThrough(
-        new TransformStream<RTCEncodedVideoFrame, RTCEncodedVideoFrame>({
-          transform: (frame, controller) => {
-            if (viewer.removed) return;
-            // Konkord: its own copy (slow link), sent as the connection
-            // encoded it, from its first key frame (stand-ins already on
-            // their way are dropped)
-            if (viewer.own) {
-              if (!viewer.ownStarted) {
-                const width = frame.getMetadata?.().width ?? 0;
-                if (frame.type !== "key" || width <= STAND_IN_WIDTH) return;
-                viewer.ownStarted = true;
-              }
-              return controller.enqueue(frame);
-            }
-            // the first frame through: the connection sends now, start it
-            // at a key frame
-            if (first) {
-              first = false;
-              viewer.ready = true;
-              viewer.waitingKey = true;
-              viewer.queue.length = 0;
-              this.requestKeyFrame();
-            } else if (frame.type === "key" || viewer.stalled) {
-              // Konkord: a stand-in key frame later: the viewer lost
-              // pictures and asked for one; the real one starts its queue
-              // again when it comes (nothing waiting is thrown away now).
-              // Or its connection sends again after falling behind
-              viewer.stalled = false;
-              this.requestKeyFrame();
-            }
-            const next = viewer.queue.shift();
-            if (!next) return;
-            frame.data = next.data;
-            controller.enqueue(frame);
-            if (viewer.queue.length) this.#drain();
-          },
-        }),
-      )
-      .pipeTo(writable)
-      .catch(() => {});
+    const handle: NonNullable<SenderPort["handle"]> = (frame, controller) => {
+      if (viewer.removed) return;
+      // Konkord: its own copy (slow link), sent as the connection
+      // encoded it, from its first key frame (stand-ins already on
+      // their way are dropped)
+      if (viewer.own) {
+        if (!viewer.ownStarted) {
+          const width = frame.getMetadata?.().width ?? 0;
+          if (frame.type !== "key" || width <= STAND_IN_WIDTH) return;
+          viewer.ownStarted = true;
+        }
+        return controller.enqueue(frame);
+      }
+      // the first frame through: the connection sends now, start it
+      // at a key frame
+      if (first) {
+        first = false;
+        viewer.ready = true;
+        viewer.waitingKey = true;
+        viewer.queue.length = 0;
+        this.requestKeyFrame();
+      } else if (frame.type === "key" || viewer.stalled) {
+        // Konkord: a stand-in key frame later: the viewer lost
+        // pictures and asked for one; the real one starts its queue
+        // again when it comes (nothing waiting is thrown away now).
+        // Or its connection sends again after falling behind
+        viewer.stalled = false;
+        this.requestKeyFrame();
+      }
+      const next = viewer.queue.shift();
+      if (!next) return;
+      frame.data = next.data;
+      controller.enqueue(frame);
+      if (viewer.queue.length) this.#drain();
+    };
+    port.handle = handle;
 
     return {
+      port,
       setPaused: (paused: boolean) => {
         if (viewer.paused === paused) return;
         viewer.paused = paused;
@@ -1030,10 +1141,12 @@ export class SharedEncoder {
        * Konkord: its connection encodes its own copy (true) or carries the
        * shared one again (false)
        */
-      setOwn: (own: boolean) => {
+      setOwn: (own: boolean, started = false) => {
         if (viewer.own === own) return;
         viewer.own = own;
-        viewer.ownStarted = false;
+        // Konkord: started: an own copy moved here from the other encode,
+        // already sending (no new key frame will come to start it)
+        viewer.ownStarted = own && started;
         viewer.stalled = false;
         viewer.queue.length = 0;
         if (!own) {
@@ -1045,6 +1158,7 @@ export class SharedEncoder {
         viewer.removed = true;
         viewer.queue.length = 0;
         this.#viewers.delete(viewer);
+        if (port.handle === handle) port.handle = undefined;
       },
     };
   }
@@ -1115,9 +1229,10 @@ export class SharedEncoder {
       return;
     }
     const fps = this.#applied.fps;
-    const wanted = this.#applied.bitrate;
+    const wanted = this.#wantedBitrate;
+    // (at 50 FPS counting 30 sends 1.67 times the bitrate, 2 times at 60)
     this.#noRateOver =
-      !this.#countsThirty && fps > 35 && wanted > 0 && bitrate > wanted * 1.6
+      !this.#countsThirty && fps > 35 && wanted > 0 && bitrate > wanted * 1.5
         ? this.#noRateOver + 1
         : 0;
     if (this.#noRateOver >= 2) {

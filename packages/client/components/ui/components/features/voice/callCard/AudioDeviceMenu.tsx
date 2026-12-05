@@ -71,6 +71,23 @@ export function deviceName(label: string) {
     .trim();
 }
 
+/**
+ * Konkord: the device to show as picked. A saved one that isn't plugged in
+ * (or whose id changed) is not in the list: the call uses the default one
+ * meanwhile (Voice.applyDevice), so that is the one shown, or nothing showed
+ * as picked at all. The saved one stays: plugged back, the
+ * call returns to it.
+ */
+export function shownDeviceId(
+  saved: string | undefined,
+  devices: readonly { deviceId: string }[],
+) {
+  const id = saved ?? "default";
+  return devices.length && !devices.some((device) => device.deviceId === id)
+    ? "default"
+    : id;
+}
+
 function preferredKey(kind: AudioKind) {
   return kind === "audioinput"
     ? "preferredAudioInputDevice"
@@ -102,7 +119,8 @@ export function AudioDeviceMenu(props: { kind: AudioKind }) {
   const { t } = useLingui();
   // eslint-disable-next-line solid/reactivity
   const devices = useAudioDevices(props.kind);
-  const active = () => state.voice[preferredKey(props.kind)] ?? "default";
+  const active = () =>
+    shownDeviceId(state.voice[preferredKey(props.kind)], devices());
 
   const title = (device: MediaDeviceInfo) => {
     const name = deviceName(device.label || device.deviceId);

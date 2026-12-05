@@ -105,6 +105,63 @@ export function bundleArt(id: string, catalog: ShopCatalog) {
   });
 }
 
+/** one thing inside a cart line: a pack of a bundle, a piece of a pack */
+export type LinePart = {
+  kind: "pack" | "item";
+  id: string;
+  name: string;
+  /** what pictures it (a pack: its drawn piece) */
+  piece?: CosmeticItem | NameStyleItem;
+  /** a pack: how many pieces */
+  count?: number;
+  /** what it costs this account on its own; 0: not sold on its own */
+  cents: number;
+  /** mine already: buying the line doesn't pay for it */
+  owned: boolean;
+};
+
+/**
+ * Konkord: what a pack or a bundle in the cart gives, each with
+ * its own price, what they would cost one by one, and the line's price.
+ * A piece alone: nothing to open (null)
+ */
+export function lineContents(line: CartLine, catalog: ShopCatalog) {
+  if (line.kind === "item") return null;
+  if (line.kind === "bundle") {
+    const bundle = catalog.bundles.find((one) => one.id === line.id);
+    if (!bundle) return null;
+    const parts: LinePart[] = bundle.missing.map((id) => {
+      const pack = catalog.packs.find((one) => one.id === id);
+      return {
+        kind: "pack",
+        id,
+        name: pack?.name ?? id,
+        piece: lineArt({ kind: "pack", id }, catalog),
+        count: pack?.count,
+        cents: pack ? payOf(pack) : 0,
+        owned: !!pack?.owned,
+      };
+    });
+    return { parts, apart: bundle.apart, cents: payOf(bundle) };
+  }
+  const pack = catalog.packs.find((one) => one.id === line.id);
+  if (!pack) return null;
+  const parts: LinePart[] = catalog.pieces
+    .filter((one) => one.pack === line.id)
+    .map((one) => ({
+      kind: "item",
+      id: one.id,
+      name: one.name,
+      piece: one,
+      cents: one.price > 0 ? payOf(one) : 0,
+      owned: one.owned,
+    }));
+  const apart = parts
+    .filter((one) => !one.owned)
+    .reduce((sum, one) => sum + one.cents, 0);
+  return { parts, apart, cents: payOf(pack) };
+}
+
 /** what a line costs this account, and the catalog's price */
 export function linePrice(line: CartLine, catalog: ShopCatalog) {
   const thing =

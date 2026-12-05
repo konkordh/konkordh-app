@@ -3,10 +3,7 @@ import { createFormControl, createFormGroup } from "solid-forms";
 import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { useNavigate } from "@revolt/routing";
-import { konkordVoice } from "@revolt/rtc";
-import { inviteRobot } from "@revolt/rtc/robots";
 import { Column, Dialog, DialogProps, Form2, Text } from "@revolt/ui";
-import { GroupVoiceNote } from "@revolt/ui/components/features/voice/GroupVoiceNote";
 
 import { useModals } from "..";
 import { Modals } from "../types";
@@ -30,19 +27,6 @@ export function CreateServerModal(
       const server = await props.client.servers.createServer({
         name: group.controls.name.value,
       });
-      // Konkord: created here, a Konkordh group: its calls on our voice
-      // server. Not waited on;
-      // if it fails, its settings offer it again while the group is new
-      void konkordVoice.registerGroup(server.id).then((ok) => {
-        if (ok) void inviteRobot(props.client.api as never, server.id);
-        else
-          showError(
-            new Error(
-              'O grupo foi criado, mas não deu para ligá-lo ao servidor de voz do Konkordh agora. Abra as configurações do grupo e toque em "Usar o servidor de voz do Konkordh".',
-            ),
-          );
-      });
-
       setTimeout(() => navigate(`/server/${server.id}`));
       props.onClose();
     } catch (error) {
@@ -88,7 +72,6 @@ export function CreateServerModal(
               .
             </Trans>
           </Text>
-          <GroupVoiceNote creating />
           <Form2.TextField
             minlength={1}
             maxlength={32}

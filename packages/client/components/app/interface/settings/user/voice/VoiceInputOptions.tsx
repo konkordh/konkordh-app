@@ -15,7 +15,10 @@ import {
   Symbol,
   Text,
 } from "@revolt/ui";
-import { canPickAudioOutput } from "@revolt/ui/components/features/voice/callCard/AudioDeviceMenu";
+import {
+  canPickAudioOutput,
+  shownDeviceId,
+} from "@revolt/ui/components/features/voice/callCard/AudioDeviceMenu";
 
 /**
  * Input options
@@ -77,7 +80,13 @@ export function SelectInput(props: {
       <Trans>Select audio output</Trans>
     );
 
-  const activeId = createMemo(() => state.voice[setKey()] ?? "default");
+  // Konkord: a saved microphone / output that isn't in the list showed
+  // nothing as picked; the call uses the default one then, shown as such
+  const activeId = createMemo(() =>
+    props.kind === "videoinput"
+      ? (state.voice[setKey()] ?? "default")
+      : shownDeviceId(state.voice[setKey()], media().devices()),
+  );
 
   const devOpts = createMemo(() => {
     const opts: { [k in string]: CategorySelectOption } = {};

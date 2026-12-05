@@ -1,8 +1,8 @@
 import { For, Show, Suspense, createSignal, onCleanup } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
+import { API, Channel } from "@stoat/lib";
 import { useQuery } from "@tanstack/solid-query";
-import { API, Channel } from "stoat.js";
 
 import { Message } from "@revolt/app";
 import { useMessageCache } from "@revolt/app/interface/channels/text/MessageCache";

@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { detect } from "detect-browser";
 import { Accessor, Setter, createMemo, createSignal } from "solid-js";
 
-import { API, Client, ConnectionState, ProtocolV1 } from "stoat.js";
+import { API, Client, ConnectionState, ProtocolV1 } from "@stoat/lib";
 
 import { useError } from "@revolt/i18n";
 import { ModalControllerExtended } from "@revolt/modal";
@@ -17,6 +17,7 @@ import { konkordVoice } from "@revolt/rtc/konkordVoice";
 
 import Instance from "../instance/Instance";
 import { killServiceWorkerSubscription } from "./NotificationsController";
+import { keepFriendPresence } from "./friendPresence";
 import { keepReadMarks } from "./readMarks";
 import { OFFLINE_RETRY_SECONDS, reconnectDelay } from "./reconnectDelay";
 import { sessionName } from "./sessionName";
@@ -184,6 +185,8 @@ class Lifecycle {
     this.client.on("policyChanges", this.onPolicyChanges);
     // Konkord: what you send, or read on another device, is read here
     keepReadMarks(this.client);
+    // Konkord: a user added with the app open shows online when they are
+    keepFriendPresence(this.client);
     // Konkord: someone typing for long stays on "is typing"
     keepTyping(this.client);
     this.#setLoadedOnce(false);

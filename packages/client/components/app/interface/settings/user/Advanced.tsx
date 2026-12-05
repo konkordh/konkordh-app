@@ -60,7 +60,7 @@ export default function AdvancedSettings() {
           <Trans>Show 'copy ID' in context menus</Trans>
         </Checkbox>
         <span class={hint}>
-          Ao clicar com o botão direito em um servidor, canal, pessoa ou
+          Ao clicar com o botão direito em um grupo, canal, pessoa ou
           mensagem, aparece "Copiar ID": o código que identifica aquilo.
         </span>
         {/* Konkord: developer numbers for streams, off for everyone else */}

@@ -10,10 +10,19 @@ import {
   Track,
 } from "livekit-client";
 
+import { DirectProbes, ProbeMessage } from "./directProbe";
 import { h264Hardware, keepAllH264, prefersH264Encoding } from "./h264Hardware";
-import { relayServers } from "./relay";
+import { JitterCushion, applyCushion } from "./jitterCushion";
+import {
+  type NatInfo,
+  myNat,
+  natLabel,
+  readNat,
+  unlikelyDirect,
+} from "./natGuess";
 import {
   type SharedStats,
+  SenderPort,
   SharedEncoder,
   sharedEncodeSupported,
 } from "./sharedEncode";
@@ -21,12 +30,14 @@ import {
   DIP_HOLD_MS,
   FitLevel,
   HeldEstimate,
-  MIN_FPS,
   StreamFit,
+  budgetLevel,
+  fitLevels,
   holdEstimate,
+  lowerLevel,
+  nextProbe,
   uploadIdle,
 } from "./streamFit";
-import { JitterCushion, applyCushion } from "./jitterCushion";
 import {
   type DecodeReading,
   type HealthSample,
@@ -144,6 +155,8 @@ const MEDIA_EXTRA_MS = 12_000;
  * often while no answer came, up to WANT_RESENDS times
  */
 const WANT_RESEND_MS = 1500;
+/** Konkord: how long a direct-only link waits for the streamer's offer */
+const NO_OFFER_WAIT_MS = 16_000;
 const WANT_RESENDS = 2;
 
 /**
@@ -261,6 +274,24 @@ const FIT_LOSSY_MS = 4000;
 const LOSS_CALM_MAX_MS = 60_000;
 /** This long with nothing lost and a link has changed: back to the short wait */
 const LOSS_FORGOTTEN_MS = 2 * 60_000;
+/**
+ * Konkord: a link's delay this much over its lowest is a queue on the way (a
+ * full upload): trouble, like a lost packet (seconds; Wi-Fi wobbles less)
+ */
+const QUEUE_RTT_S = 0.15;
+/** ...in this many checks in a row (one Wi-Fi wobble isn't a queue) */
+const QUEUE_CHECKS = 2;
+/**
+ * ...and this many in a row is the way itself grown longer (a phone on
+ * another antenna, a new route): the delay now is the new lowest
+ */
+const QUEUE_NEW_BASE_CHECKS = 15;
+/**
+ * Konkord: a viewer's own copy (slow link) is sized for this frame rate, as
+ * before the stream's lowest went to 30 (was about the stream for
+ * everyone, not the copies for slow links)
+ */
+const OWN_MIN_FPS = 24;
 /** For this long after that, one more word about a failing picture changes nothing */
 const UPLOAD_TROUBLE_MS = 20_000;
 /**
@@ -279,6 +310,37 @@ const SLOW_LINK_HEIGHT = 720;
 
 /** Heights a viewer's tile is rounded up to */
 const HEIGHT_STEPS = [360, 540, 720, 1080, 1440];
+
+/** Konkord: a second, smaller encode only with the biggest at this or more */
+const SMALLER_ENCODE_FROM = 1080;
+/** Konkord: the smaller encode isn't judged while it starts, then needs
+ * this many readings in a row losing frames to be given up */
+const SMALL_GRACE_MS = 10_000;
+const SMALL_BAD_READINGS = 3;
+/**
+ * Konkord: the upload budget lets the stream back up only after this long
+ * fitting (what the copies send swings with what is on screen)
+ */
+const BUDGET_UP_WAIT_MS = 20_000;
+
+/**
+ * Konkord: the shared encode goes at the biggest size anyone shows the
+ * stream at. With someone showing it smaller, a second encode at the
+ * biggest of the smaller sizes carries them: less upload for the streamer,
+ * less to download and decode for them. Only on the graphics card (a second
+ * encode on the processor costs more than it saves), only from Full HD up
+ * (below it the saving is small), and never a third.
+ * @param steps Each viewer's size (a HEIGHT_STEPS step, at most the stream's)
+ * @param onCard The shared encode runs on the graphics card
+ * @returns The smaller encode's height, or undefined: one encode for all
+ */
+export function smallerEncode(steps: number[], onCard: boolean) {
+  if (!onCard || steps.length < 2) return;
+  const top = Math.max(...steps);
+  if (top < SMALLER_ENCODE_FROM) return;
+  const below = steps.filter((step) => step < top);
+  return below.length ? Math.max(...below) : undefined;
+}
 
 /** Konkord: the shared encoder taken back more often than this is given up on */
 const SHARED_TAKEN_MAX = 3;
@@ -354,7 +416,15 @@ type Message =
   | { t: "no"; sid: string; why: "off" | "full" | "busy" | "paused" }
   // Konkord: an offer says what the streamer runs, for the count of how
   // links go (see DirectResult.streamer)
-  | { t: "offer" | "answer"; sid: string; sdp: string; from?: string }
+  // Konkord: `nat`: the streamer's NAT, for the count of how links go
+  // (natGuess.ts natLabel)
+  | {
+      t: "offer" | "answer";
+      sid: string;
+      sdp: string;
+      from?: string;
+      nat?: NatInfo;
+    }
   | { t: "ice"; sid: string; c: RTCIceCandidateInit }
   // Konkord: `cap`: the height the viewer's decoder can't take more than
   // (decoderCap), whatever the size it shows the stream at; an older
@@ -369,7 +439,9 @@ type Message =
   // Konkord: streamer → viewer in line: your place (1: next); viewer →
   // streamer: no longer waiting
   | { t: "queue"; pos: number }
-  | { t: "leave" };
+  | { t: "leave" }
+  // Konkord: the test of the link before Watch (directProbe.ts)
+  | ProbeMessage;
 
 /**
  * Konkord: what our direct sending looks like, for the stats panel
@@ -379,6 +451,8 @@ export type DirectSending = {
   viewers: number;
   /** Most it accepts right now */
   limit: number;
+  /** Konkord: most the computer takes now, whatever was picked */
+  cap: number;
   /** Konkord: people in line for a place */
   waiting: number;
   /** Encoder in use, e.g. "MediaFoundationVideoEncodeAccelerator" */
@@ -489,10 +563,25 @@ type Outgoing = {
   paused?: boolean;
   /** Konkord: fed by the one shared encode (see sharedEncode.ts) */
   shared?: ReturnType<SharedEncoder["attach"]>;
+  /** Konkord: its frames, handed to the shared encoder that carries it */
+  port?: SenderPort;
+  /** Konkord: on the smaller second encode (see smallerEncode) */
+  small?: boolean;
+  /** Konkord: the shared encoder it is attached to */
+  encoder?: SharedEncoder;
+  /**
+   * Konkord: its track changes one after another (own copy, moving between
+   * encodes): two at once left it sending the wrong one
+   */
+  trackWork?: Promise<void>;
   /** Konkord: what this viewer's link carries (bits/s), from its stats */
   available?: number;
   /** Konkord: its estimate through a sudden drop, see holdEstimate */
   heldEstimate?: HeldEstimate;
+  /** Konkord: the lowest delay seen on its way (seconds), see QUEUE_RTT_S */
+  minRtt?: number;
+  /** Konkord: checks in a row with the delay over its lowest */
+  queueChecks?: number;
   /**
    * Konkord: on the shared encode's connection but encoding its own copy
    * (a link too slow for the shared one), and the checks counting towards
@@ -527,6 +616,8 @@ type Incoming = {
   soundNames: { mid: string; name: string }[];
   receiver?: RTCRtpReceiver;
   remoteSet: boolean;
+  /** Konkord: when the streamer's (first) offer was taken */
+  offerAt?: number;
   queued: RTCIceCandidateInit[];
   timers: ReturnType<typeof setTimeout>[];
   frameCheck?: ReturnType<typeof setInterval>;
@@ -546,8 +637,8 @@ type Incoming = {
   started: number;
   streamer?: string;
   attempt: number;
-  /** Konkord: this try could go through our relay (relay.ts) */
-  relay?: boolean;
+  /** Konkord: ours>theirs, e.g. "easy>block" (natGuess.ts) */
+  nat?: string;
   connected?: boolean;
   pair?: string;
   local: Set<string>;
@@ -567,9 +658,17 @@ export type DirectResult = {
    * where a failed link stopped: no offer came (signal), the networks never
    * reached each other (ice), connected but no picture (media), connected
    * then cut (drop), the picture stopped (stall) or froze (frozen), or an
-   * error setting it up
+   * error setting it up; Konkord: the copy through Stoat didn't come (stoat)
    */
-  stage?: "signal" | "ice" | "media" | "drop" | "stall" | "frozen" | "error";
+  stage?:
+    | "signal"
+    | "ice"
+    | "media"
+    | "drop"
+    | "stall"
+    | "frozen"
+    | "error"
+    | "stoat";
   /** asks for this stream in a row before this one (0: the first) */
   attempt: number;
   /** kinds of our / their network candidates, e.g. "host6,srflx4" */
@@ -585,13 +684,25 @@ export type DirectResult = {
   app: string;
   /** both behind the same public address (the same home network) */
   sameNetwork: boolean;
+  /** Konkord: our NAT>theirs, e.g. "easy>block" (natGuess.ts natLabel) */
+  nat?: string;
+  /** Konkord: ms from the ask to the streamer's offer (none: no offer) */
+  offer?: number;
+  /** Konkord: the connection's ICE state at the end */
+  ice?: string;
+  /** Konkord: how the test before Watch went (directProbe.ts) */
+  probe?: "ok" | "failed";
+  /** Konkord: it came (or not) through Stoat's voice server (stoatBackup.ts) */
+  via?: "stoat";
+  /** Konkord: where a stream through Stoat that never came stopped */
+  stoatStep?: "join" | "streamer" | "copy" | "media";
   ms: number;
 };
 
 /**
  * Konkord: which app this is, for the anonymous count of how links go
  */
-function appName() {
+export function appName() {
   if (typeof window !== "undefined" && window.native) return "desktop";
   const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
   return /Edg\//.test(agent)
@@ -734,6 +845,7 @@ export class DirectStreams {
   #onSlotHandler?: (identity: string) => void;
   /** Konkord: most viewers this stream may have (8, or 5 in economy mode) */
   #maxViewers: () => number;
+  #copyTakers?: () => ReadonlySet<string>;
   /** Konkord: whether the server copy can stand in for a direct one */
   #serverFallback: () => boolean;
   /** Konkord: each direct link asked for worked (pictures came) or failed */
@@ -746,9 +858,30 @@ export class DirectStreams {
   #fit = new StreamFit();
   #uploadTroubleUntil = 0;
   #lossAt = -Infinity;
+  /**
+   * Konkord: what the main encode sent with nothing lost nor queued since
+   * the last trouble (bits a second): the links carry at least that, whatever
+   * the browser's estimate says. It stayed at 2 of 40 Mbps for over a minute
+   * after an 8 s spike, the stream sending only a little above it
+   */
+  #proven = 0;
+  /**
+   * Konkord: how far the main encode may go above the estimate while calm
+   * (see nextProbe; 0: not calm, under the estimate)
+   */
+  #probe = 0;
   #lossWait = LOSS_CALM_MS;
   #fitOn: () => boolean;
   #onFit?: (level: FitLevel | undefined) => void;
+  #uploadBudget?: () => number | undefined;
+  #onPlaces?: () => void;
+  /**
+   * Konkord: the level the upload budget allows, when below what was picked
+   * (see budgetLevel)
+   */
+  #budgetLevel?: FitLevel;
+  /** Konkord: since when the budget would allow more (see BUDGET_UP_WAIT_MS) */
+  #budgetUpSince?: number;
   #ceilingOf?: (identity: string) => StreamCeiling | undefined;
   #onOverPlan?: (identity: string, seen: string) => void;
   /** Konkord: asks in a row that didn't work, per streamer (for the count) */
@@ -759,14 +892,18 @@ export class DirectStreams {
    * browser's own copy, which older streamer apps send too
    */
   #plain = new Set<string>();
-  /** Konkord: streamers whose link worked with the relay on: the next ask
-   * starts with it (no failed direct try first) */
-  #relayed = new Set<string>();
   /** Streams we want directly (until unwatch), to keep asking */
   #wanted = new Set<string>();
   #retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #status;
   #setStatus;
+  /** Konkord: streams whose direct link won't connect (natGuess.ts unlikelyDirect) */
+  #unlikely;
+  /** Konkord: the test of the link with each streamer before Watch */
+  #probes?: DirectProbes;
+  #setUnlikely;
+  /** Konkord: streamers whose direct link connected while watching (the guess was wrong) */
+  #linked = new Set<string>();
 
   #out = new Map<string, Outgoing>();
   #in = new Map<string, Incoming>();
@@ -802,6 +939,15 @@ export class DirectStreams {
   /** Konkord: one encode for every direct viewer, while it works */
   #shared?: SharedEncoder;
   #sharedBroken = false;
+  /** Konkord: the smaller second encode (see smallerEncode) and its numbers */
+  #sharedSmall?: SharedEncoder;
+  #smallStats?: SharedStats;
+  /** Konkord: it failed, or the computer couldn't keep up: not again */
+  #smallOff = false;
+  /** Konkord: when it started, and readings in a row losing frames */
+  #smallSince = 0;
+  #smallBad = 0;
+  #retiering = false;
   /**
    * Konkord: when an earlier shared encoder found the card's encoder no good.
    * Believed for a while (#noCard), not for the whole call: it may have been
@@ -842,8 +988,26 @@ export class DirectStreams {
       onChange: () => void;
       /** A streamer has a direct place for us again */
       onSlot: (identity: string) => void;
+      /**
+       * Konkord: test the link with each person streaming before Watch, so
+       * a click asks through Stoat at once when it won't connect
+       * (directProbe.ts)
+       */
+      precheck?: () => boolean;
+      /**
+       * Konkord: whether this person is a user: only friends are tested
+       * before Watch (each side's internet address goes to the other)
+       */
+      friend?: (identity: string) => boolean;
+      /** Konkord: a test's result, for the logs */
+      onPrecheck?: (identity: string, result: "ok" | "failed", ms: number) => void;
       /** Most viewers of our stream (defaults to the encoder's limit) */
       maxViewers?: () => number;
+      /**
+       * Konkord: viewers the copy on Stoat's call serves (stoatBackup.ts):
+       * cut first when places run short
+       */
+      copyTakers?: () => ReadonlySet<string>;
       /** Whether the server copy may stand in (defaults to yes) */
       serverFallback?: () => boolean;
       /**
@@ -872,6 +1036,14 @@ export class DirectStreams {
       /** Konkord: the stream was lowered for the upload, or is back (undefined) */
       onFit?: (level: FitLevel | undefined) => void;
       /**
+       * Konkord: the most all the copies may send together, in bits per
+       * second (70 % of the measured upload, uploadSpeed.ts); undefined: not
+       * measured, no limit
+       */
+      uploadBudget?: () => number | undefined;
+      /** Konkord: how many watch directly changed (see places) */
+      onPlaces?: () => void;
+      /**
        * Konkord: the most a streamer's stream may be, by their plan as the
        * server says it (undefined: not said, nothing is held). See streamPlan.ts
        */
@@ -889,6 +1061,8 @@ export class DirectStreams {
     },
   ) {
     this.#room = room;
+    // Konkord: this computer's NAT, measured in the background (natGuess.ts)
+    myNat(ICE_SERVERS);
     this.#kind = options.kind ?? Track.Source.ScreenShare;
     this.#cameraMax = options.cameraMaxHeight ?? (() => CAMERA_MAX_HEIGHT);
     this.#topic =
@@ -898,6 +1072,7 @@ export class DirectStreams {
     this.#onSlotHandler = options.onSlot;
     this.#cap = this.#hardwareMax();
     this.#maxViewers = options.maxViewers ?? (() => this.#hardwareMax());
+    this.#copyTakers = options.copyTakers;
     this.#serverFallback = options.serverFallback ?? (() => true);
     this.#onResult = options.onResult;
     this.#onHealth = options.onHealth;
@@ -905,6 +1080,8 @@ export class DirectStreams {
     this.#onSharedFailed = options.onSharedFailed;
     this.#fitOn = options.fit ?? (() => true);
     this.#onFit = options.onFit;
+    this.#uploadBudget = options.uploadBudget;
+    this.#onPlaces = options.onPlaces;
     this.#ceilingOf = options.ceilingOf;
     this.#onOverPlan = options.onOverPlan;
     this.#directSound = options.directSound ?? (() => false);
@@ -914,6 +1091,9 @@ export class DirectStreams {
     [this.#status, this.#setStatus] = createSignal<
       ReadonlyMap<string, DirectStatus>
     >(new Map());
+    [this.#unlikely, this.#setUnlikely] = createSignal<ReadonlySet<string>>(
+      new Set(),
+    );
 
     [this.#streams, this.#setStreams] = createSignal<
       ReadonlyMap<string, MediaStream>
@@ -931,6 +1111,33 @@ export class DirectStreams {
     room.on(RoomEvent.LocalTrackPublished, this.#onLocalPublished);
     room.on(RoomEvent.ParticipantDisconnected, this.#onParticipantLeft);
     room.on(RoomEvent.TrackUnpublished, this.#onRemoteUnpublished);
+    if (options.precheck) {
+      this.#probes = new DirectProbes({
+        send: (identity, message) => this.#send(identity, message),
+        makePc: () => new RTCPeerConnection({ iceServers: ICE_SERVERS }),
+        shouldCheck: (identity) =>
+          !this.#closing &&
+          this.#enabled() &&
+          !!options.precheck?.() &&
+          !!options.friend?.(identity) &&
+          !!this.#room.remoteParticipants
+            .get(identity)
+            ?.getTrackPublication(this.#kind) &&
+          !this.#in.get(identity)?.connected,
+        // (while streaming, also paused while the quality is picked)
+        mayAnswer: () =>
+          this.#enabled() &&
+          !!this.#room.localParticipant.getTrackPublication(this.#kind),
+        shareable: shareableCandidate,
+        acceptable: acceptableCandidate,
+        strip: withoutCandidates,
+        onResult: options.onPrecheck,
+      });
+      room.on(RoomEvent.TrackPublished, this.#onRemotePublished);
+      room.on(RoomEvent.Connected, this.#checkAll);
+      room.on(RoomEvent.Reconnected, this.#checkAgain);
+      this.#checkAll();
+    }
     // Konkord: the app hidden pauses the copies sent to us (see #sendSize)
     document.addEventListener("visibilitychange", this.#onVisibility);
     this.#statsTimer = setInterval(() => void this.#checkSending(), STATS_MS);
@@ -963,6 +1170,55 @@ export class DirectStreams {
    */
   status(identity: string) {
     return this.#status().get(identity);
+  }
+
+  /**
+   * Konkord: the networks of both sides say this stream's direct link won't
+   * connect (known from the streamer's offer): it is asked through Stoat at
+   * once, while the direct link still tries
+   */
+  unlikely(identity: string) {
+    return (
+      this.#unlikely().has(identity) ||
+      // Konkord: or the test before Watch didn't connect (directProbe.ts)
+      (this.#probes?.result(identity) === "failed" &&
+        !this.#linked.has(identity))
+    );
+  }
+
+  /** Konkord: how the test before Watch went with this streamer */
+  precheck(identity: string) {
+    return this.#probes?.result(identity);
+  }
+
+  /** Konkord: back after the link dropped: maybe another network */
+  #checkAgain = () => {
+    this.#probes?.restart();
+    this.#checkAll();
+  };
+
+  /** Konkord: test the link with everyone streaming now (directProbe.ts) */
+  #checkAll = () => {
+    if (!this.#probes) return;
+    for (const participant of this.#room.remoteParticipants.values())
+      if (participant.getTrackPublication(this.#kind))
+        this.#probes.check(participant.identity);
+  };
+
+  #onRemotePublished = (
+    publication: RemoteTrackPublication,
+    participant: RemoteParticipant,
+  ) => {
+    if (publication.source === this.#kind)
+      this.#probes?.check(participant.identity);
+  };
+
+  #setUnlikelyFor(identity: string, unlikely: boolean) {
+    if (this.#unlikely().has(identity) === unlikely) return;
+    const next = new Set(this.#unlikely());
+    if (unlikely) next.add(identity);
+    else next.delete(identity);
+    this.#setUnlikely(next);
   }
 
   /**
@@ -1011,9 +1267,18 @@ export class DirectStreams {
         : MAX_DIRECT_OWN;
   }
 
+  /** Konkord: how many watch our stream directly now (but these) */
+  places(except?: ReadonlySet<string>) {
+    let taken = 0;
+    for (const identity of this.#out.keys())
+      if (!except?.has(identity)) taken++;
+    return taken;
+  }
+
   /** Konkord: direct places of our stream right now */
   #limit() {
-    return Math.max(1, Math.min(this.#cap, this.#maxViewers()));
+    // (0: the one place taken by the copy for Stoat, stoatBackup.ts)
+    return Math.max(0, Math.min(this.#cap, this.#maxViewers()));
   }
 
   /**
@@ -1066,24 +1331,7 @@ export class DirectStreams {
     if (!this.#streams().has(identity)) this.#setWhy(identity, "connecting");
 
     const sid = newSid();
-    const attempt = this.#attempts.get(identity) ?? 0;
-    // Konkord: our relay joins from the second try with this streamer (the
-    // browser still prefers a direct path when one opens): most links never
-    // touch it
-    let relay =
-      (attempt >= 1 || this.#relayed.has(identity)) &&
-      relayServers().length > 0;
-    let pc: RTCPeerConnection;
-    try {
-      pc = new RTCPeerConnection({
-        iceServers: relay ? [...ICE_SERVERS, ...relayServers()] : ICE_SERVERS,
-      });
-    } catch (err) {
-      // a relay the browser refuses mustn't stop asking altogether
-      if (!relay) throw err;
-      relay = false;
-      pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    }
+    const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     const entry: Incoming = {
       sid,
       identity,
@@ -1095,8 +1343,7 @@ export class DirectStreams {
       timers: [],
       candidates: 0,
       started: Date.now(),
-      attempt,
-      relay,
+      attempt: this.#attempts.get(identity) ?? 0,
       local: new Set(),
       remote: new Set(),
       publicLocal: new Set(),
@@ -1129,6 +1376,10 @@ export class DirectStreams {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "connected" && !entry.connected) {
         entry.connected = true;
+        // (it does connect: no more asking through Stoat at once)
+        this.#linked.add(identity);
+        this.#setUnlikelyFor(identity, false);
+        this.#probes?.connected(identity);
         void this.#notePair(entry);
       }
       if (pc.connectionState === "failed" || pc.connectionState === "closed")
@@ -1155,23 +1406,51 @@ export class DirectStreams {
       }
       this.#dropIncoming(identity, sid, true);
     };
-    entry.timers.push(
-      setTimeout(() => {
-        // Konkord: connected, the picture on its way: more time
-        if (entry.connected && !this.#streams().has(identity))
-          entry.timers.push(setTimeout(() => void giveUp(), MEDIA_EXTRA_MS));
-        else void giveUp();
-      }, CONNECT_TIMEOUT_MS),
-    );
+    const timedOut = () => {
+      if (this.#in.get(identity) !== entry) return;
+      // Konkord: connected, the picture on its way: more time
+      if (entry.connected && !this.#streams().has(identity))
+        entry.timers.push(setTimeout(() => void giveUp(), MEDIA_EXTRA_MS));
+      // Konkord: the offer came late and the networks still try each other:
+      // the link gets its whole time from the offer (a first
+      // try given up, the second one asked anew)
+      // Konkord: no offer yet from a streamer that only sends directly (our
+      // voice server): asking anew restarts the same wait, so this one waits
+      // up to NO_OFFER_WAIT_MS, asking again now and then (his
+      // app had just started its stream; ~23 s over 3 tries)
+      else if (
+        !entry.remoteSet &&
+        !this.#serverFallback() &&
+        Date.now() - entry.started < NO_OFFER_WAIT_MS
+      ) {
+        sendWant();
+        entry.timers.push(setTimeout(timedOut, WANT_RESEND_MS * 2));
+      } else if (
+        entry.offerAt &&
+        !this.#serverFallback() &&
+        !entry.connected &&
+        entry.pc.iceConnectionState !== "failed" &&
+        Date.now() - entry.offerAt < CONNECT_TIMEOUT_MS
+      )
+        entry.timers.push(
+          setTimeout(
+            timedOut,
+            CONNECT_TIMEOUT_MS - (Date.now() - entry.offerAt),
+          ),
+        );
+      else void giveUp();
+    };
+    entry.timers.push(setTimeout(timedOut, CONNECT_TIMEOUT_MS));
 
     // (no H.264 asked: the streamer's browser encodes this link's copy itself)
     const h264 = canReceiveH264() && !this.#plain.has(identity);
-    this.#send(identity, { t: "want", sid, h264 });
+    const sendWant = () => this.#send(identity, { t: "want", sid, h264 });
+    sendWant();
     let resends = 0;
     const resend = () => {
       // answered (an offer, or a "no" that ended this ask)
       if (this.#in.get(identity) !== entry || entry.remoteSet) return;
-      this.#send(identity, { t: "want", sid, h264 });
+      sendWant();
       if (++resends < WANT_RESENDS)
         entry.timers.push(setTimeout(resend, WANT_RESEND_MS));
     };
@@ -1186,6 +1465,8 @@ export class DirectStreams {
     clearTimeout(this.#retryTimers.get(identity));
     this.#retryTimers.delete(identity);
     this.#setWhy(identity, undefined);
+    this.#setUnlikelyFor(identity, false);
+    this.#linked.delete(identity);
     this.#retryAt.delete(identity);
     this.#attempts.delete(identity);
     this.#sizes.delete(identity);
@@ -1259,7 +1540,10 @@ export class DirectStreams {
     const track = this.#source();
     // Konkord: a new camera capture starts at its full size
     this.#captureHeight = this.#cameraMax();
-    if (track) this.#shared?.setSource(track);
+    if (track) {
+      this.#shared?.setSource(track);
+      this.#sharedSmall?.setSource(track);
+    }
     for (const out of [...this.#out.values()]) {
       if (!track) this.#endOutgoing(out.identity, true);
       // Konkord: shared ones send the stand-in, fed from the new source above
@@ -1303,6 +1587,10 @@ export class DirectStreams {
     this.#room.off(RoomEvent.LocalTrackPublished, this.#onLocalPublished);
     this.#room.off(RoomEvent.ParticipantDisconnected, this.#onParticipantLeft);
     this.#room.off(RoomEvent.TrackUnpublished, this.#onRemoteUnpublished);
+    this.#room.off(RoomEvent.TrackPublished, this.#onRemotePublished);
+    this.#room.off(RoomEvent.Connected, this.#checkAll);
+    this.#room.off(RoomEvent.Reconnected, this.#checkAgain);
+    this.#probes?.close();
     document.removeEventListener("visibilitychange", this.#onVisibility);
     this.#setStreams(new Map());
     this.#setSounds(new Map());
@@ -1402,11 +1690,17 @@ export class DirectStreams {
       }
       case "ice":
         return void this.#onIce(from, message);
+      case "probe":
+        return void this.#probes?.onProbe(from, message);
+      case "probe-answer":
+        return void this.#probes?.onAnswer(from, message);
+      case "probe-bye":
+        return this.#probes?.onBye(from, message.sid);
       case "bye": {
         const asked = this.#in.get(from);
         // Konkord: a goodbye before the link opened is the streamer's side
-        // failing to connect (or giving up on offers): a failed try, so the
-        // next one brings our relay (relay.ts), not a refusal
+        // failing to connect (or giving up on offers): a failed try, asked
+        // again, not a refusal
         if (asked?.sid === message.sid && asked.connected) asked.refused = true;
         this.#dropIncoming(from, message.sid, true);
         if (this.#out.get(from)?.sid === message.sid)
@@ -1484,8 +1778,12 @@ export class DirectStreams {
       // Konkord: the next stream starts at what is picked, not lowered by a bad
       // moment of this one (and nobody is told it's lowered)
       this.#fit = new StreamFit();
+      this.#budgetLevel = undefined;
+      this.#budgetUpSince = undefined;
       this.#onFit?.(undefined);
       this.#lossAt = -Infinity;
+      this.#proven = 0;
+      this.#probe = 0;
       this.#lossWait = LOSS_CALM_MS;
       this.#uploadTroubleUntil = 0;
     }
@@ -1496,8 +1794,11 @@ export class DirectStreams {
     publication: RemoteTrackPublication,
     participant: RemoteParticipant,
   ) => {
-    if (publication.source === this.#kind)
+    if (publication.source === this.#kind) {
       this.#plain.delete(participant.identity);
+      // Konkord: their next stream is tested again
+      this.#probes?.forget(participant.identity);
+    }
   };
 
   #onParticipantLeft = (participant: RemoteParticipant) => {
@@ -1510,6 +1811,7 @@ export class DirectStreams {
       this.#tellPlaces();
     }
     this.#setOurPlace(identity, undefined);
+    this.#probes?.left(identity);
     this.#wants.delete(identity);
     this.#plain.delete(identity);
     this.#lastSlot.delete(identity);
@@ -1549,13 +1851,16 @@ export class DirectStreams {
     return { bitrate: (picked.bitrate * fit.fps) / picked.fps, fps: fit.fps };
   }
 
-  /** Konkord: the level the upload allows, when it's below what was picked */
+  /**
+   * Konkord: the level the upload allows, when it's below what was picked:
+   * what the links carry (StreamFit) or the upload budget, the lower
+   */
   #fitted() {
-    return this.#kind === Track.Source.ScreenShare &&
-      this.#fitOn() &&
-      this.#fit.lowered
-      ? this.#fit.level
-      : undefined;
+    if (this.#kind !== Track.Source.ScreenShare || !this.#fitOn()) return;
+    return lowerLevel(
+      this.#fit.lowered ? this.#fit.level : undefined,
+      this.#budgetLevel,
+    );
   }
 
   /** What the streamer picked, before the upload has its say */
@@ -1646,6 +1951,7 @@ export class DirectStreams {
       onlyH264(transceiver);
     } else preferH264(transceiver);
 
+    const port = shared ? new SenderPort(transceiver.sender) : undefined;
     const out: Outgoing = {
       sid,
       identity,
@@ -1654,7 +1960,9 @@ export class DirectStreams {
       sounds: [],
       sync,
       soundWork: Promise.resolve(),
-      shared: shared?.attach(transceiver.sender),
+      shared: port && shared?.attach(port),
+      port,
+      encoder: port && shared,
       connected: false,
       candidates: 0,
       timer: setTimeout(() => {
@@ -1662,6 +1970,7 @@ export class DirectStreams {
       }, CONNECT_TIMEOUT_MS),
     };
     this.#out.set(identity, out);
+    this.#onPlaces?.();
 
     pc.onicecandidate = (event) => {
       const c = event.candidate && shareableCandidate(event.candidate);
@@ -1714,6 +2023,7 @@ export class DirectStreams {
       t: "offer",
       sid: out.sid,
       sdp: withoutCandidates(out.pc.localDescription!.sdp),
+      nat: myNat(ICE_SERVERS),
       from: [
         appName(),
         out.shared ? "shared" : "own",
@@ -1900,6 +2210,7 @@ export class DirectStreams {
         : undefined;
     void this.#applyEncoding(out);
     if (out.capped) void this.#capCopy(out);
+    void this.#retier();
   }
 
   /**
@@ -1924,7 +2235,7 @@ export class DirectStreams {
   async #capCopy(out: Outgoing) {
     if (!out.shared || out.own || out.capOwn || out.paused || !out.capped)
       return;
-    const target = this.#sharedTarget();
+    const target = this.#sharedTarget(undefined, !!out.small);
     if (!target || target.height <= out.capped) return;
     if (this.#askedCopies() >= MAX_ASKED_COPIES) return;
     out.capOwn = true;
@@ -1938,7 +2249,9 @@ export class DirectStreams {
    */
   /** Konkord: what the shared encoder is doing, for the stream's mark */
   sharedDescribe() {
-    return this.#shared?.describe();
+    const main = this.#shared?.describe();
+    const small = this.#sharedSmall?.describe();
+    return small ? `${main} · smaller: ${small}` : main;
   }
 
   #noCard() {
@@ -1951,7 +2264,8 @@ export class DirectStreams {
   /** A shared encoder going away: did it give up on the card's encoder? */
   #noteNoCard(shared?: SharedEncoder) {
     // (one started without the card, on an earlier one's word, says nothing new)
-    if (shared?.noHardware && !this.#noCard()) this.#sharedNoCardAt = Date.now();
+    if (shared?.noHardware && !this.#noCard())
+      this.#sharedNoCardAt = Date.now();
   }
 
   #sharedOn() {
@@ -1963,49 +2277,246 @@ export class DirectStreams {
    */
   #ensureShared(track: MediaStreamTrack) {
     if (this.#sharedBroken || !sharedEncodeSupported()) return;
-    if (!this.#shared) {
-      const format = this.#format();
-      this.#shared = new SharedEncoder(
+    if (!this.#shared)
+      this.#shared = this.#newEncoder(
         track,
-        {
-          height: track.getSettings().height ?? 1080,
-          fps: format?.fps ?? 30,
-          bitrate: format?.bitrate ?? 4_000_000,
-        },
-        (error) => {
-          const detail = this.#shared?.describe();
-          this.#noteNoCard(this.#shared);
-          // Konkord: the browser takes an encoder back when it sat unused
-          // with the app out of sight (the streamer in a game, nobody
-          // watching for a moment) and says so with QuotaExceededError. Not a
-          // broken encoder: the next viewer gets a new one. Giving up on it
-          // left the stream on one encode per viewer for the rest of the
-          // call
-          const now = Date.now();
-          this.#sharedTaken = this.#sharedTaken.filter(
-            (at) => now - at < SHARED_TAKEN_WINDOW_MS,
-          );
-          const taken = encoderTakenBack(error);
-          if (taken) this.#sharedTaken.push(now);
-          const giveUp = !taken || this.#sharedTaken.length > SHARED_TAKEN_MAX;
-          console.warn(
-            giveUp
-              ? "[konkord] shared encode failed, one per viewer"
-              : "[konkord] shared encode taken back by the browser, starting again",
-            error,
-            detail,
-          );
-          this.#onSharedFailed?.(error, detail);
-          // viewers ask again and get: one encode each, or a new shared one
-          this.#sharedBroken = giveUp;
-          this.#shared = undefined;
-          for (const out of [...this.#out.values()])
-            if (out.shared) this.#endOutgoing(out.identity, true);
-        },
-        this.#noCard(),
+        track.getSettings().height ?? 1080,
       );
-    }
     return this.#shared;
+  }
+
+  /**
+   * Konkord: a shared encoder for this stream (the main one, or the smaller
+   * second one) at this height to start with
+   */
+  #newEncoder(
+    track: MediaStreamTrack,
+    height: number,
+    noHardware = this.#noCard(),
+  ) {
+    const format = this.#format();
+    const encoder: SharedEncoder = new SharedEncoder(
+      track,
+      {
+        height,
+        fps: format?.fps ?? 30,
+        bitrate: format?.bitrate ?? 4_000_000,
+      },
+      (error) => this.#encoderFailed(encoder, error),
+      noHardware,
+    );
+    return encoder;
+  }
+
+  /**
+   * Konkord: a shared encoder failed. The smaller one goes, its viewers back
+   * on the main one; the main one ends everyone's direct copy (they ask
+   * again and get a new one, or one encode each)
+   */
+  #encoderFailed(encoder: SharedEncoder, error: unknown) {
+    if (encoder === this.#sharedSmall) {
+      console.warn(
+        "[konkord] smaller encode failed, everyone on the main one",
+        error,
+        encoder.describe(),
+      );
+      // (taken back by the browser: a new one may come with the next check)
+      if (!encoderTakenBack(error)) this.#smallOff = true;
+      void this.#dropSmall(encoder);
+      return;
+    }
+    if (encoder !== this.#shared) return;
+    const detail = encoder.describe();
+    this.#noteNoCard(encoder);
+    // Konkord: the browser takes an encoder back when it sat unused
+    // with the app out of sight (the streamer in a game, nobody
+    // watching for a moment) and says so with QuotaExceededError. Not a
+    // broken encoder: the next viewer gets a new one. Giving up on it
+    // left the stream on one encode per viewer for the rest of the
+    // call
+    const now = Date.now();
+    this.#sharedTaken = this.#sharedTaken.filter(
+      (at) => now - at < SHARED_TAKEN_WINDOW_MS,
+    );
+    const taken = encoderTakenBack(error);
+    if (taken) this.#sharedTaken.push(now);
+    const giveUp = !taken || this.#sharedTaken.length > SHARED_TAKEN_MAX;
+    console.warn(
+      giveUp
+        ? "[konkord] shared encode failed, one per viewer"
+        : "[konkord] shared encode taken back by the browser, starting again",
+      error,
+      detail,
+    );
+    this.#onSharedFailed?.(error, detail);
+    // viewers ask again and get: one encode each, or a new shared one
+    this.#sharedBroken = giveUp;
+    this.#shared = undefined;
+    for (const out of [...this.#out.values()])
+      if (out.shared) this.#endOutgoing(out.identity, true);
+  }
+
+  /**
+   * Konkord: who goes on the smaller second encode (see smallerEncode): the
+   * viewers showing the stream smaller than the biggest. Checked when a size
+   * comes and with every reading of the links.
+   */
+  async #retier() {
+    const main = this.#shared;
+    const source = this.#source();
+    if (
+      this.#retiering ||
+      !main ||
+      !source ||
+      this.#kind !== Track.Source.ScreenShare
+    )
+      return;
+    this.#retiering = true;
+    try {
+      const top = Math.min(
+        source.getSettings().height ?? 1080,
+        this.#fitted()?.height ?? Infinity,
+      );
+      const step = (out: Outgoing) =>
+        Math.min(
+          top,
+          out.height
+            ? (HEIGHT_STEPS.find((each) => each >= out.height!) ?? top)
+            : top,
+        );
+      const on = [...this.#out.values()].filter(
+        (out) => out.shared && out.port,
+      );
+      // (who shows it nowhere, or has a copy of its own, doesn't decide)
+      const deciding = on.filter((out) => !out.paused && !out.own);
+      const small = this.#smallOff
+        ? undefined
+        : smallerEncode(deciding.map(step), main.onCard);
+      if (small && !this.#sharedSmall) {
+        // (the main one runs on the card: so does this one)
+        this.#sharedSmall = this.#newEncoder(source, small, false);
+        this.#smallSince = Date.now();
+        this.#smallBad = 0;
+      }
+      // Konkord: one encode is enough again and the smaller one already has
+      // the size: everyone onto it and the big one goes. Moving them onto the
+      // big one while it shrank froze their picture (2 of 4 runs)
+      const smaller = this.#sharedSmall;
+      const collapse =
+        !small &&
+        !!smaller &&
+        deciding.length > 0 &&
+        Math.max(...deciding.map(step)) <= smaller.height;
+      for (const out of on) {
+        if (this.#out.get(out.identity) !== out) continue;
+        const wanted = collapse
+          ? true
+          : !!small && !!this.#sharedSmall && step(out) <= small;
+        if (!!out.small !== wanted) await this.#moveTier(out, wanted);
+      }
+      if (collapse && smaller === this.#sharedSmall) this.#promoteSmall();
+      this.#closeSmallIfEmpty();
+      this.#updateShared();
+    } finally {
+      this.#retiering = false;
+    }
+  }
+
+  /**
+   * Konkord: one track change of this viewer's at a time, in order
+   */
+  #trackOp(out: Outgoing, work: () => Promise<void>) {
+    const next = (out.trackWork ?? Promise.resolve())
+      .then(work)
+      .catch(() => {});
+    out.trackWork = next;
+    return next;
+  }
+
+  /**
+   * Konkord: the sender on what it should send now: the capture for an own
+   * copy, else its encoder's stand-in (a change while waiting is caught up)
+   */
+  async #syncTrack(out: Outgoing) {
+    for (let i = 0; i < 3; i++) {
+      if (this.#out.get(out.identity) !== out) return;
+      const wanted = out.own ? this.#source() : out.encoder?.track;
+      if (!wanted || out.sender.track === wanted) return;
+      try {
+        await out.sender.replaceTrack(wanted);
+      } catch {
+        return;
+      }
+    }
+  }
+
+  /**
+   * Konkord: a viewer onto the smaller encode (true) or the main one. It is
+   * attached first (its frames come from there at once), then its sender
+   * takes that encoder's stand-in track
+   */
+  #moveTier(out: Outgoing, small: boolean) {
+    return this.#trackOp(out, async () => {
+      const to = small ? this.#sharedSmall : this.#shared;
+      if (this.#out.get(out.identity) !== out) return;
+      if (!to || !out.port || !out.shared || out.encoder === to) return;
+      out.shared.detach();
+      out.shared = to.attach(out.port);
+      out.encoder = to;
+      out.small = small;
+      // an own copy goes on as it was (the browser's encode, no new key frame)
+      if (out.own) out.shared.setOwn(true, true);
+      out.shared.setPaused(!!out.paused);
+      out.applied = undefined;
+      console.info(
+        `[konkord] direct copy for ${out.identity}: ${small ? "the smaller encode" : "the main encode"}`,
+      );
+      await this.#syncTrack(out);
+    });
+  }
+
+  /** Konkord: the smaller encode goes, its viewers back on the main one */
+  async #dropSmall(small: SharedEncoder) {
+    if (this.#sharedSmall !== small) return;
+    // (at once: nothing may promote or pick it meanwhile)
+    this.#sharedSmall = undefined;
+    this.#smallStats = undefined;
+    const on = [...this.#out.values()].filter((out) => out.encoder === small);
+    await Promise.all(on.map((out) => this.#moveTier(out, false)));
+    if (small !== this.#shared) small.close();
+    // (one that couldn't move: it asks again, as after any failure)
+    for (const out of [...this.#out.values()])
+      if (out.encoder === small && small !== this.#shared)
+        this.#endOutgoing(out.identity, true);
+  }
+
+  /**
+   * Konkord: nobody left on the main encode: it stops, and the smaller one
+   * (with viewers on it) becomes the main one
+   */
+  #promoteSmall() {
+    const main = this.#shared;
+    if (!main || main.viewers) return;
+    this.#noteNoCard(main);
+    main.close();
+    const small = this.#sharedSmall;
+    this.#sharedSmall = undefined;
+    this.#smallStats = undefined;
+    if (small?.viewers) {
+      this.#shared = small;
+      for (const other of this.#out.values()) other.small = false;
+    } else {
+      this.#shared = undefined;
+      small?.close();
+    }
+  }
+
+  #closeSmallIfEmpty() {
+    const small = this.#sharedSmall;
+    if (!small || small.viewers) return;
+    this.#sharedSmall = undefined;
+    this.#smallStats = undefined;
+    small.close();
   }
 
   /**
@@ -2013,10 +2524,16 @@ export class DirectStreams {
    * frame rate of the stream, and a bitrate the slowest link carries
    */
   #updateShared() {
-    const shared = this.#shared;
-    const target = this.#sharedTarget();
+    this.#updateEncode(false);
+    this.#updateEncode(true);
+  }
+
+  /** Konkord: the main encode (false) or the smaller one (true) */
+  #updateEncode(small: boolean) {
+    const shared = small ? this.#sharedSmall : this.#shared;
+    const target = this.#sharedTarget(undefined, small);
     if (!shared || !target) return;
-    let { bitrate } = target;
+    const { bitrate } = target;
     // the slowest link: a little under what it carries (links too slow for
     // the shared encode have their own copy and don't count, see SLOW_LINK)
     const links = [...this.#out.values()]
@@ -2025,6 +2542,7 @@ export class DirectStreams {
           out.shared &&
           !out.paused &&
           !out.own &&
+          !!out.small === small &&
           Date.now() >= (out.trialUntil ?? 0) &&
           this.#graceOver(out),
       )
@@ -2035,16 +2553,31 @@ export class DirectStreams {
     // with nothing lost lately it is tried a little above; a link that can't take
     // it loses packets, the bitrate is back under it within seconds and the next
     // try waits twice as long (see #noteLoss)
-    const calm =
+    const calm = this.#lossCalm();
+    // Konkord: the links' limit apart from the table's bitrate: the encoder
+    // takes its codec's share of the table (High 80 %), never of this. Calm,
+    // the try above grows from what went through (see #probe)
+    const estimate = links.length ? Math.min(...links) : 0;
+    const cap = links.length
+      ? Math.max(
+          MIN_BITRATE,
+          Math.round(
+            calm
+              ? Math.max(estimate * 1.1, small ? 0 : this.#probe)
+              : estimate * 0.85,
+          ),
+        )
+      : undefined;
+    void shared.update({ ...target, bitrate: Math.round(bitrate), cap });
+  }
+
+  /** Konkord: nothing lost nor queued for a while (see #noteLoss) */
+  #lossCalm() {
+    return (
       this.#kind === Track.Source.ScreenShare &&
       this.#fitOn() &&
-      Date.now() - this.#lossAt >= this.#lossWait;
-    if (links.length)
-      bitrate = Math.max(
-        MIN_BITRATE,
-        Math.min(bitrate, Math.min(...links) * (calm ? 1.1 : 0.85)),
-      );
-    void shared.update({ ...target, bitrate: Math.round(bitrate) });
+      Date.now() - this.#lossAt >= this.#lossWait
+    );
   }
 
   /**
@@ -2052,7 +2585,7 @@ export class DirectStreams {
    * size a viewer on it shows, the stream's frame rate and the bitrate for
    * that size (undefined with nobody on it)
    */
-  #sharedTarget(including?: Outgoing) {
+  #sharedTarget(including?: Outgoing, small = false) {
     // Konkord: a camera published without a bitrate still has a sensible one
     const format =
       this.#format() ??
@@ -2064,7 +2597,8 @@ export class DirectStreams {
           }
         : undefined);
     const source = this.#source();
-    if (!this.#shared || !format || !source) return;
+    if (!(small ? this.#sharedSmall : this.#shared) || !format || !source)
+      return;
     const camera = this.#kind === Track.Source.Camera;
     // Konkord: a camera's own size follows what is wanted (see
     // #captureCamera), so the top it can reach is the size the person chose,
@@ -2076,7 +2610,11 @@ export class DirectStreams {
       ? (this.#cameraMax() * 16) / 9
       : (source.getSettings().width ?? (sourceHeight * 16) / 9);
     const watching = [...this.#out.values()].filter(
-      (out) => out.shared && !out.paused && (!out.own || out === including),
+      (out) =>
+        out.shared &&
+        !out.paused &&
+        !!out.small === small &&
+        (!out.own || out === including),
     );
     if (!watching.length) return;
     const wanted = Math.max(
@@ -2115,7 +2653,7 @@ export class DirectStreams {
     if (!this.#graceOver(out)) return;
     // an own copy is measured against the shared encode with its tile in
     // it (what it would get back)
-    const target = this.#sharedTarget(out.own ? out : undefined);
+    const target = this.#sharedTarget(out.own ? out : undefined, !!out.small);
     if (!target && !out.own) return;
     // with only own copies left, the shared encode aims at the stream's size
     const wanted = target?.bitrate ?? this.#format()?.bitrate;
@@ -2127,11 +2665,13 @@ export class DirectStreams {
         out.available < wanted * SLOW_LINK ? (out.slowChecks ?? 0) + 1 : 0;
       // Konkord: everyone slow at once is the streamer's upload, not their
       // links: an encode for each would only make it worse (see StreamFit)
+      // (the same encode's: the smaller one's links carry less by design)
       const links = [...this.#out.values()].filter(
         (other) =>
           other.shared &&
           !other.paused &&
           !other.own &&
+          !!other.small === !!out.small &&
           Date.now() >= (other.trialUntil ?? 0),
       );
       const upload =
@@ -2187,7 +2727,12 @@ export class DirectStreams {
     out.slowAt = Date.now();
     const others = () =>
       [...this.#out.values()].filter(
-        (other) => other !== out && other.shared && !other.own && !other.paused,
+        (other) =>
+          other !== out &&
+          other.shared &&
+          !other.own &&
+          !other.paused &&
+          !!other.small === !!out.small,
       );
     if (
       this.#kind === Track.Source.ScreenShare &&
@@ -2209,9 +2754,15 @@ export class DirectStreams {
     await this.#setOwn(out, true);
   }
 
-  async #setOwn(out: Outgoing, own: boolean) {
+  #setOwn(out: Outgoing, own: boolean) {
+    return this.#trackOp(out, () =>
+      this.#switchOwn(out, own).then(() => this.#syncTrack(out)),
+    );
+  }
+
+  async #switchOwn(out: Outgoing, own: boolean) {
     const source = this.#source();
-    const shared = this.#shared;
+    const shared = out.encoder;
     if (!out.shared || !source || !shared) return;
     try {
       await out.sender.replaceTrack(own ? source : shared.track);
@@ -2411,16 +2962,15 @@ export class DirectStreams {
     const out = this.#out.get(identity);
     if (!out) return;
     this.#out.delete(identity);
+    this.#onPlaces?.();
     clearTimeout(out.timer);
     out.shared?.detach();
     out.pc.onconnectionstatechange = null;
     out.pc.close();
-    // nobody left on the shared encode: stop encoding
-    if (this.#shared && !this.#shared.viewers) {
-      this.#noteNoCard(this.#shared);
-      this.#shared.close();
-      this.#shared = undefined;
-    }
+    // nobody left on the shared encode: stop encoding (the smaller one, if
+    // any, carries everyone left: the main one now)
+    this.#promoteSmall();
+    this.#closeSmallIfEmpty();
     if (tell) this.#send(identity, { t: "bye", sid: out.sid });
     this.#offerSlots();
     this.#tellPlaces();
@@ -2489,7 +3039,14 @@ export class DirectStreams {
    * told the stream is full and wait first in line, in their order
    */
   #trimToLimit() {
-    const over = [...this.#out.values()].slice(this.#limit());
+    // (someone the copy on Stoat's call already serves goes first)
+    const takers = this.#copyTakers?.();
+    const over = [...this.#out.values()]
+      .sort(
+        (a, b) =>
+          Number(!!takers?.has(a.identity)) - Number(!!takers?.has(b.identity)),
+      )
+      .slice(this.#limit());
     if (!over.length) return;
     this.#fullTold.cut += over.length;
     for (const out of over) {
@@ -2515,7 +3072,7 @@ export class DirectStreams {
       sourceHeight,
     ];
     const bits = (height: number) =>
-      ((height * 16) / 9) * height * MIN_FPS * DIRECT_BITS_PER_PIXEL;
+      ((height * 16) / 9) * height * OWN_MIN_FPS * DIRECT_BITS_PER_PIXEL;
     const available = out.available ?? 0;
     const start = out.ownHeight ?? SLOW_LINK_HEIGHT;
     let height = heights.findLast((step) => step <= start) ?? heights[0];
@@ -2557,13 +3114,94 @@ export class DirectStreams {
    * as its small picture, whatever the upload (and it adapts by itself). A link
    * that just connected isn't asked: its estimate starts low.
    */
-  #checkFit() {
+  #checkFit(copies: DirectCopy[]) {
     if (this.#kind !== Track.Source.ScreenShare || !this.#fitOn()) return;
     const picked = this.#picked();
     const source = this.#source();
     if (!picked || !source) return;
     const sourceHeight = source.getSettings().height ?? 1080;
     const sourceWidth = source.getSettings().width ?? (sourceHeight * 16) / 9;
+    const shownOf = (out: Outgoing) =>
+      out.height
+        ? (HEIGHT_STEPS.find((step) => step >= out.height!) ?? sourceHeight)
+        : sourceHeight;
+    /** What one copy of the main encode needs at this level */
+    const need = (shown: number) => ({ height, fps }: FitLevel) => {
+      const scale = sourceHeight / Math.min(height, shown, sourceHeight);
+      const pixels = (sourceWidth / scale) * (sourceHeight / scale);
+      // Konkord: High needs 80 % of the table's bitrate (sharedEncode.ts)
+      const share = this.#shared?.bitrateShare ?? 1;
+      return Math.min(
+        MAX_DIRECT_BITRATE,
+        Math.max(
+          MIN_BITRATE,
+          (picked.bitrate * share * fps) / picked.fps / (scale * scale),
+          pixels * fps * DIRECT_BITS_PER_PIXEL * share,
+        ),
+      );
+    };
+    const was = this.#fitted();
+
+    // Konkord: the upload budget (never fill the upload, the
+    // game's ping goes up): what every copy needs at a level, within 70 % of
+    // the measured upload. Known in advance: down at once; back up after
+    // BUDGET_UP_WAIT_MS fitting
+    const budget = this.#uploadBudget?.();
+    const active = [...this.#out.values()].filter(
+      (out) => out.connected && !out.paused,
+    );
+    if (budget && active.length) {
+      const sent = new Map(copies.map((copy) => [copy.identity, copy.bitrate]));
+      const mainShown = Math.max(
+        ...active
+          .filter((out) => out.shared && !out.own && !out.small)
+          .map(shownOf),
+        0,
+      );
+      const smallShown = this.#sharedSmall?.height ?? 0;
+      const levels = fitLevels({ height: sourceHeight, fps: picked.fps });
+      const cost = (level: FitLevel) =>
+        active.reduce(
+          (sum, out) =>
+            sum +
+            (out.own
+              ? // its own encode follows its slow link, whatever the level
+                (sent.get(out.identity) ?? 0)
+              : out.shared
+                ? need(out.small ? smallShown : mainShown)(level)
+                : need(shownOf(out))(level)),
+          0,
+        );
+      const current = this.#budgetLevel ?? levels[0];
+      const allowed = budgetLevel(levels, cost, budget, current);
+      const index = (level: FitLevel) =>
+        levels.findIndex(
+          (other) => other.height === level.height && other.fps === level.fps,
+        );
+      const now = Date.now();
+      if (index(allowed) < index(current)) {
+        this.#budgetUpSince ??= now;
+        if (now - this.#budgetUpSince >= BUDGET_UP_WAIT_MS) {
+          this.#budgetLevel = index(allowed) === 0 ? undefined : allowed;
+          this.#budgetUpSince = undefined;
+        }
+      } else {
+        this.#budgetUpSince = undefined;
+        this.#budgetLevel = index(allowed) === 0 ? undefined : allowed;
+      }
+    } else {
+      this.#budgetLevel = undefined;
+      this.#budgetUpSince = undefined;
+    }
+    const tell = () => {
+      const now = this.#fitted();
+      if (now?.height === was?.height && now?.fps === was?.fps) return;
+      console.info(
+        `[konkord] stream fit: ${now ? `${now.height}p ${now.fps} FPS` : "as picked"}${this.#budgetLevel ? ` (upload budget ${Math.round((budget ?? 0) / 1000)} kbps)` : ""}`,
+      );
+      this.#onFit?.(now);
+    };
+
     const links = [...this.#out.values()].filter(
       (out) =>
         out.connected &&
@@ -2571,18 +3209,17 @@ export class DirectStreams {
         !!out.available &&
         out.shared &&
         !out.own &&
+        // Konkord: the smaller encode's links carry less by design
+        !out.small &&
         Date.now() >= (out.trialUntil ?? 0) &&
         this.#graceOver(out),
     );
-    if (!links.length) return;
-    const carry = Math.min(...links.map((out) => out.available!));
-    const shown = Math.max(
-      ...links.map((out) =>
-        out.height
-          ? (HEIGHT_STEPS.find((step) => step >= out.height!) ?? sourceHeight)
-          : sourceHeight,
-      ),
+    if (!links.length) return tell();
+    const carry = Math.max(
+      Math.min(...links.map((out) => out.available!)),
+      this.#lossCalm() ? this.#proven : 0,
     );
+    const shown = Math.max(...links.map(shownOf));
 
     const before = this.#fit.level;
     const lossy = Date.now() - this.#lossAt < FIT_LOSSY_MS;
@@ -2591,27 +3228,22 @@ export class DirectStreams {
       // Konkord: a still screen sends almost nothing, and an estimate only grows
       // with what goes through: "the link is short" says nothing then (a quiet
       // desktop lowered the stream on a link with plenty of room)
-      uploadIdle(this.#sharedStats?.bitrate, carry, lossy) ? undefined : carry,
-      ({ height, fps }) => {
-        const scale = sourceHeight / Math.min(height, shown, sourceHeight);
-        const pixels = (sourceWidth / scale) * (sourceHeight / scale);
-        return Math.min(
-          MAX_DIRECT_BITRATE,
-          Math.max(
-            MIN_BITRATE,
-            (picked.bitrate * fps) / picked.fps / (scale * scale),
-            pixels * fps * DIRECT_BITS_PER_PIXEL,
-          ),
-        );
-      },
+      // Konkord: nor while the budget holds the stream down: the links' estimate
+      // stays as low as what is sent, and read as short it lowered the stream
+      // again and made it slow to come back
+      this.#budgetLevel ||
+        uploadIdle(this.#sharedStats?.bitrate, carry, lossy)
+        ? undefined
+        : carry,
+      need(shown),
       Date.now(),
       lossy,
     );
-    if (!before || before === level) return;
-    console.info(
-      `[konkord] stream fit: ${level.height}p ${level.fps} FPS (links carry ${Math.round(carry / 1000)} kbps)`,
-    );
-    this.#onFit?.(this.#fit.lowered ? level : undefined);
+    if (before && before !== level)
+      console.info(
+        `[konkord] links carry ${Math.round(carry / 1000)} kbps: ${level.height}p ${level.fps} FPS`,
+      );
+    tell();
   }
 
   /**
@@ -2653,11 +3285,33 @@ export class DirectStreams {
     // Konkord: the shared encode dropping frames means the computer can't
     // keep up (the connections themselves only encode a stand-in)
     this.#sharedStats = this.#shared?.stats();
+    // Konkord: what went through with nothing lost nor queued (see #proven)
+    const went = this.#sharedStats?.bitrate ?? 0;
+    const calm = this.#lossCalm();
+    this.#proven = calm ? went : 0;
+    this.#probe = calm ? nextProbe(this.#probe, went) : 0;
     if (this.#sharedStats) {
       encoderName = "shared (WebCodecs)";
       if (this.#sharedStats.dropped > this.#sharedStats.fps * 0.1)
         reason = "cpu";
     }
+    // Konkord: the smaller encode losing frames, reading after reading once
+    // started (it loses some while it starts): the computer can't do two,
+    // everyone back on one (not again this stream)
+    const small = this.#sharedSmall;
+    this.#smallStats = small?.stats();
+    if (small && this.#smallStats) {
+      const losing =
+        Date.now() - this.#smallSince >= SMALL_GRACE_MS &&
+        this.#smallStats.dropped > this.#smallStats.fps * 0.1;
+      this.#smallBad = losing ? this.#smallBad + 1 : 0;
+      if (this.#smallBad >= SMALL_BAD_READINGS) {
+        console.warn("[konkord] smaller encode can't keep up, one encode");
+        this.#smallOff = true;
+        void this.#dropSmall(small);
+      }
+    }
+    void this.#retier();
     const sharedCpu = reason === "cpu";
     // Konkord: what holds the connections' own encoders back, apart from the
     // shared encode's (which no viewer leaving relieves, see
@@ -2696,6 +3350,27 @@ export class DirectStreams {
           this.#noteLoss();
           out.lostChecks = (out.lostChecks ?? 0) + 1;
         }
+        // Konkord: the delay grown over its lowest: packets wait in a queue.
+        // Only links on the main encode tell about our upload (a queue there
+        // reaches them all; one in a viewer's home, only theirs)
+        if (
+          stat.type === "remote-inbound-rtp" &&
+          stat.kind === "video" &&
+          typeof stat.roundTripTime === "number" &&
+          stat.roundTripTime > 0 &&
+          out.shared &&
+          !out.own &&
+          !out.small &&
+          this.#graceOver(out)
+        ) {
+          out.minRtt = Math.min(out.minRtt ?? Infinity, stat.roundTripTime);
+          if (stat.roundTripTime - out.minRtt <= QUEUE_RTT_S)
+            out.queueChecks = 0;
+          else if (++out.queueChecks! >= QUEUE_NEW_BASE_CHECKS) {
+            out.minRtt = stat.roundTripTime;
+            out.queueChecks = 0;
+          } else if (out.queueChecks! >= QUEUE_CHECKS) this.#noteLoss();
+        }
       });
       await this.#checkLink(out);
       report?.forEach((stat) => {
@@ -2710,16 +3385,17 @@ export class DirectStreams {
             frames: stat.framesEncoded ?? 0,
           };
           const rates = sendRates(out.sample, sample);
+          const encode = out.small ? this.#smallStats : this.#sharedStats;
           copies.push({
             identity: out.identity,
             available: out.available,
             own: !!out.own,
-            width: this.#sharedStats?.width ?? 0,
-            height: this.#sharedStats?.height ?? 0,
-            fps: this.#sharedStats?.fps ?? 0,
-            limit: "shared",
+            width: encode?.width ?? 0,
+            height: encode?.height ?? 0,
+            fps: encode?.fps ?? 0,
+            limit: out.small ? "shared-small" : "shared",
             ...rates,
-            encodeMs: this.#sharedStats?.encodeMs ?? rates.encodeMs,
+            encodeMs: encode?.encodeMs ?? rates.encodeMs,
           });
           out.sample = sample;
           return;
@@ -2770,7 +3446,7 @@ export class DirectStreams {
     // the upload is struggling for a few seconds
     // paused copies (shown nowhere) cost nothing: not counted as load
     const active = connected.filter((out) => !out.paused);
-    this.#checkFit();
+    this.#checkFit(copies);
     // Konkord: a tight upload first lowers the stream, nobody loses their place
     const upload =
       ofCopies === "bandwidth" &&
@@ -2826,6 +3502,7 @@ export class DirectStreams {
         captureFps: this.#sharedStats?.captureFps,
         targetFps: this.#sharedStats?.targetFps,
         frames: this.#sharedStats?.frames,
+        budget: this.#uploadBudget?.(),
         full:
           this.#fullTold.cut || this.#fullTold.asked
             ? {
@@ -2847,6 +3524,7 @@ export class DirectStreams {
     this.#setSending({
       viewers: connected.length,
       limit: this.#limit(),
+      cap: this.#cap,
       waiting: this.#line().length,
       encoder: encoderName,
       // Konkord: the shared encoder's, not the stand-in's (a 64x36 picture
@@ -2861,7 +3539,7 @@ export class DirectStreams {
 
   async #onOffer(
     identity: string,
-    message: { sid: string; sdp: string; from?: unknown },
+    message: { sid: string; sdp: string; from?: unknown; nat?: unknown },
   ) {
     const entry = this.#in.get(identity);
     if (!entry || entry.sid !== message.sid || typeof message.sdp !== "string")
@@ -2877,6 +3555,7 @@ export class DirectStreams {
         sdp: withoutCandidates(message.sdp),
       });
       entry.remoteSet = true;
+      entry.offerAt ??= Date.now();
       for (const candidate of entry.queued.splice(0))
         await entry.pc.addIceCandidate(candidate).catch(() => {});
       const answer = await entry.pc.createAnswer();
@@ -2890,6 +3569,14 @@ export class DirectStreams {
         sid: entry.sid,
         sdp: withoutCandidates(sdp),
       });
+      // Konkord: each side's NAT, for the count of how links go (natGuess.ts)
+      const mine = myNat(ICE_SERVERS);
+      const theirs = readNat(message.nat);
+      entry.nat ??= `${natLabel(mine)}>${natLabel(theirs)}`;
+      this.#setUnlikelyFor(
+        identity,
+        !this.#linked.has(identity) && unlikelyDirect(mine, theirs),
+      );
     } catch (err) {
       console.warn("[konkord] direct stream offer rejected", err);
       this.#dropIncoming(identity, entry.sid, true, "error");
@@ -2984,9 +3671,6 @@ export class DirectStreams {
       if (!entry.reported) {
         entry.reported = true;
         this.#attempts.delete(entry.identity);
-        // (only when the pictures really came through it)
-        if (entry.relay && entry.pair?.startsWith("relay"))
-          this.#relayed.add(entry.identity);
         this.#onResult?.(this.#result(entry));
       }
       // Konkord: shown nowhere (the viewer is on another screen of the app):
@@ -3047,7 +3731,9 @@ export class DirectStreams {
               const summary = healthSummary(before, now);
               // (the reserve held at the end of that minute: says whether it helps)
               if (summary)
-                this.#onHealth?.(`${summary} cushion ${entry.cushion?.ms ?? 0}`);
+                this.#onHealth?.(
+                  `${summary} cushion ${entry.cushion?.ms ?? 0} via direct`,
+                );
             }
             before = now;
             next();
@@ -3240,6 +3926,12 @@ export class DirectStreams {
       ms: Date.now() - entry.started,
       streamer: entry.streamer,
       app: appName(),
+      nat: entry.nat,
+      ...(this.#probes?.result(entry.identity) && {
+        probe: this.#probes.result(entry.identity),
+      }),
+      ...(entry.offerAt && { offer: entry.offerAt - entry.started }),
+      ice: entry.pc.iceConnectionState,
     };
   }
 
@@ -3287,14 +3979,9 @@ export class DirectStreams {
     if (fallback && !this.#closing && this.#wanted.has(identity)) {
       // Konkord: "the network didn't let it connect" only when it didn't
       // (or the third time): a picture that was late just says connecting
-      // Konkord: a direct try that failed with the relay still to come (the
-      // next try, a second later) isn't a failure yet either
-      const relayNext = !entry.relay && relayServers().length > 0;
       this.#setWhy(
         identity,
-        (stage === "ice" && !relayNext) || entry.attempt >= 2
-          ? "failed"
-          : "connecting",
+        stage === "ice" || entry.attempt >= 2 ? "failed" : "connecting",
       );
       this.#scheduleRetry(
         identity,

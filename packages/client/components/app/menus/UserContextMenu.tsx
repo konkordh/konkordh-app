@@ -10,8 +10,8 @@ import { Symbol } from "@revolt/ui";
 import { VolumeRow } from "@revolt/ui/components/features/voice/VolumeRow";
 import { keepFloatingOpen } from "@revolt/ui/components/floating/clicks";
 import { useNavigate } from "@solidjs/router";
+import type { Channel, Message, ServerMember, User } from "@stoat/lib";
 import { type JSX, Match, Show, Switch } from "solid-js";
-import type { Channel, Message, ServerMember, User } from "stoat.js";
 import { styled } from "styled-system/jsx";
 
 import {
@@ -133,13 +133,13 @@ function DisconnectItem(props: { userId: string; onClose?: () => void }) {
                 type: "error2",
                 error: new Error(
                   result === "denied"
-                    ? "Sem permissão para desconectar nessa call."
-                    : "Não deu para desconectar (a pessoa pode já ter saído da call).",
+                    ? "Sem permissão para desconectar nessa chamada."
+                    : "Não deu para desconectar (a pessoa pode já ter saído da chamada).",
                 ),
               });
           }}
         >
-          Desconectar da call
+          Desconectar da chamada
         </ContextMenuButton>
       )}
     </Show>

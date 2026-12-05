@@ -1,5 +1,6 @@
 import { Trans } from "@lingui/solid/macro";
-import { Server } from "stoat.js";
+import { Server } from "@stoat/lib";
+import { css } from "styled-system/css";
 
 import { useClient, useClientLifecycle } from "@revolt/client";
 import { useInstance } from "@revolt/instance";
@@ -16,6 +17,7 @@ import { AppearanceMenu } from "./user/appearance";
 import { MyBots, ViewBot } from "./user/bots";
 import { Cosmetics } from "./user/Cosmetics";
 import { Feedback } from "./user/Feedback";
+import { InternetLive } from "./user/InternetLive";
 import { KONKORDH_GROUP, useOpenKonkordhChannel } from "./user/konkordhGroup";
 import { LanguageSettings } from "./user/Language";
 import Native from "./user/Native";
@@ -84,6 +86,8 @@ const Config: SettingsConfiguration<{ server: Server }> = {
         return <Native />;
       case "voice":
         return <VoiceSettings />;
+      case "internet":
+        return <InternetLive />;
       case "notifications":
         return <Notifications isDesktop={!!window.native} />;
       default:
@@ -203,6 +207,13 @@ const Config: SettingsConfiguration<{ server: Server }> = {
               ) : (
                 <Trans>Voice</Trans>
               ),
+            },
+            // Konkord: how a stream works, and a test of this internet
+            {
+              id: "internet",
+              icon: <Symbol size={20}>network_check</Symbol>,
+              title: "Internet e lives",
+              hidden: !limits().video,
             },
             {
               id: "appearance",

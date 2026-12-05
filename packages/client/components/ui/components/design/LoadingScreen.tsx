@@ -295,7 +295,7 @@ export function LoadingScreen(props: {
   const tips = () => [
     t`Right click the microphone or headphones to change the device.`,
     t`Push to talk is in Settings, Voice & video.`,
-    "O gatinho dourado ao lado dos botões da call é o Premium: voz e lives no nosso servidor no Brasil.",
+    "O gatinho dourado ao lado dos botões da chamada é o Premium: voz e lives no nosso servidor no Brasil.",
     t`Click Watch on someone's stream to see it, the eye shows who is watching.`,
     t`Drag the stream window anywhere, it stays where you drop it.`,
     t`Right click the noise suppression button to pick the AI or Lightweight.`,

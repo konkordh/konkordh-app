@@ -2,7 +2,7 @@ import isEqual from "lodash.isequal";
 import { batch } from "solid-js";
 
 import { ReactiveSet } from "@solid-primitives/set";
-import { Client } from "stoat.js";
+import { Client } from "@stoat/lib";
 
 import { desktopLog } from "@revolt/common/lib/desktopLog";
 
@@ -187,6 +187,10 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
         this.touch(key);
       }
     }
+
+    // Konkord: the volume, mute and such chosen per person on
+    // this device join the account's (they follow it from now on)
+    this.state.voice.adoptLegacyPeople();
   }
 
   /**

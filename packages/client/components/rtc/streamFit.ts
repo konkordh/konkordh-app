@@ -4,7 +4,11 @@
  * small the picture freezes and the streamer's game lags. A smaller stream fixes
  * that; a moment of bad internet shouldn't cause it.
  *
- * Every check (2 s) says whether the links carry what the current level needs:
+ * Every check (2 s) says whether the links carry what the current level needs.
+ * What they carry is the browser's estimate, or what was sent
+ * with nothing lost nor queued, the higher (directStream #proven: after an
+ * 8 s spike the estimate stayed at 2 of 40 Mbps for over a minute, and the
+ * stream went down to 720p 30 for it):
  * - a spike: nothing changes (the bitrate alone follows it, see #updateShared).
  *   The browser's estimate of a link takes a good while to climb back after one,
  *   so while it is climbing the check doesn't count as tight: only an estimate
@@ -77,6 +81,26 @@ export function holdEstimate(
   return held.value;
 }
 
+/** Calm, the try above the estimate grows this much each check */
+const PROBE_STEP = 1.15;
+/** ...never over twice what is sent, nor under twice this */
+const PROBE_FLOOR = 500_000;
+
+/**
+ * How far the stream may go above the browser's estimate after a check with
+ * nothing lost nor queued (bits a second): the estimate only grows with what
+ * it sees go through, and after an 8 s spike it stayed at 2 of 40 Mbps for
+ * over a minute. The encoder makes a little under what it's allowed, so a
+ * try of 10 % over what it sent never grew: this one grows by itself, up to
+ * twice what is sent (a still screen sends little: no reason to allow 40)
+ */
+export function nextProbe(probe: number, sent: number) {
+  return Math.min(
+    Math.max(probe, sent) * PROBE_STEP,
+    Math.max(sent, PROBE_FLOOR) * 2,
+  );
+}
+
 /** The bitrate a level needs, in bits per second */
 type Need = (level: FitLevel) => number;
 
@@ -104,13 +128,13 @@ const CLIMB_PROVED_MS = 5 * 60_000;
 const TRIAL_TIGHT = 3;
 
 const LOWER_HEIGHTS = [1080, 720, 540];
-/** Fewer frames than this looks broken: the size goes down instead */
-export const MIN_FPS = 24;
+/** Frames go down to this, then the size goes down instead */
+export const MIN_FPS = 30;
 
 /**
- * From what the streamer picked down to the least. Frames go first, down to 24: a
- * blurry picture is noticed more than fewer frames. Only then the
- * size: 1080p 60 → 1080p 30 → 1080p 24 → 720p 24 → 540p 24.
+ * From what the streamer picked down to the least. Frames go first, down to
+ * 30, then the size at 30 (before, frames went down to 24): 1080p 60 → 1080p 30 →
+ * 720p 30 → 540p 30.
  */
 export function fitLevels(top: FitLevel): FitLevel[] {
   const levels = [top];
@@ -125,6 +149,44 @@ export function fitLevels(top: FitLevel): FitLevel[] {
     }
     levels.push({ height, fps });
   }
+}
+
+/**
+ * Konkord: going back up to a level the budget allows needs this much room on
+ * top (a stream at the edge would go up and down with every measure)
+ */
+const BUDGET_UP = 0.9;
+
+/**
+ * Konkord: the highest level whose copies together fit the upload budget
+ * (uploadSpeed.ts: 70 % of the measured upload), else the lowest. `cost` is
+ * what all the copies send at that level; `current` the level the budget
+ * allows now (a level above it needs some room to spare)
+ */
+export function budgetLevel(
+  levels: FitLevel[],
+  cost: (level: FitLevel) => number,
+  budget: number,
+  current?: FitLevel,
+): FitLevel {
+  const at = current
+    ? levels.findIndex(
+        (level) => level.height === current.height && level.fps === current.fps,
+      )
+    : -1;
+  for (let i = 0; i < levels.length; i++) {
+    const room = at >= 0 && i < at ? budget * BUDGET_UP : budget;
+    if (cost(levels[i]) <= room) return levels[i];
+  }
+  return levels[levels.length - 1];
+}
+
+/** Konkord: the lower of two levels of the same stream (undefined: not lowered) */
+export function lowerLevel(a?: FitLevel, b?: FitLevel) {
+  if (!a) return b;
+  if (!b) return a;
+  if (a.height !== b.height) return a.height < b.height ? a : b;
+  return a.fps <= b.fps ? a : b;
 }
 
 export class StreamFit {

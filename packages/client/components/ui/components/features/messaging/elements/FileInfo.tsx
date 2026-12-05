@@ -7,7 +7,7 @@ import {
 } from "solid-icons/bi";
 import { Match, Show, Switch } from "solid-js";
 
-import { File, MessageEmbed } from "stoat.js";
+import { File, MessageEmbed } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { IconButton, Text } from "@revolt/ui/components/design";
@@ -43,10 +43,12 @@ interface Props {
  * Information about a given attachment or embed
  */
 export function FileInfo(props: Props) {
-  function download(url: string, name?: string) {
+  function download(url: string, name?: string, type?: string) {
     const link = document.createElement("a");
     link.href = url;
     link.download = name || "file";
+    // Konkord: the file's type, for the Android app's "save" (share.ts)
+    if (type) link.type = type;
     link.target = "_blank";
     document.body.appendChild(link);
     link.click();
@@ -90,7 +92,11 @@ export function FileInfo(props: Props) {
       <Show when={props.file}>
         <IconButton
           onPress={() =>
-            download(props.file!.originalUrl, props.file!.filename)
+            download(
+              props.file!.originalUrl,
+              props.file!.filename,
+              props.file!.contentType,
+            )
           }
         >
           <Symbol>download</Symbol>

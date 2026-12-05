@@ -1,4 +1,8 @@
-import { KONKORD_ACCENT, TypeTheme } from "@revolt/state/stores/Theme";
+import {
+  KONKORD_ACCENT,
+  STELLAR_LOOK,
+  TypeTheme,
+} from "@revolt/state/stores/Theme";
 
 import { konkordBackdrop } from "./backdrop";
 import { generateMaterialYouScheme } from "./materialTheme";
@@ -110,15 +114,8 @@ export const THEME_PRESETS: ThemePreset[] = [
     surfaceTint: "#4c0519",
   }),
 
-  preset("stellar", "Estelar", "gradient", {
-    m3Accent: "#7c8cff",
-    m3Surface: "space",
-    stars: true,
-    backdrop: "glow",
-    backdropFrom: "#4f46e5",
-    backdropTo: "#7e22ce",
-    backdropStrength: 22,
-  }),
+  // the look of a new device or account too
+  preset("stellar", "Estelar", "gradient", STELLAR_LOOK),
   preset("aurora", "Aurora", "gradient", {
     m3Accent: "#34d399",
     backdrop: "aurora",

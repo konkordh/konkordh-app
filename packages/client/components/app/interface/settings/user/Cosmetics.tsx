@@ -41,6 +41,7 @@ import {
   ProfileEffect,
   ProfileFrame,
   cardColorProps,
+  useFrameCorners,
 } from "@revolt/ui/components/features/profiles/ProfileCosmetics";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
@@ -55,6 +56,7 @@ import {
   cartTotal,
   kitMissing,
   lineArt,
+  lineContents,
   lineName,
   linePrice,
   payOf,
@@ -79,6 +81,8 @@ const money = (cents: number) =>
 
 /** the "pack" picked that lists the pieces of no pack (never a pack's id) */
 const LOOSE = "(avulsas)";
+/** the pack filter showing a whole category: this, then its id */
+const IN_BUNDLE = "(categoria)";
 
 const SLOT_ORDER: CosmeticSlot[] = [
   "decoration",
@@ -128,26 +132,47 @@ function useHot(file: () => string) {
 }
 
 /** the marks on a tile: worn now, mine, or its price */
+/**
+ * A tile's flags: "Em uso", "Seu", and the price. The price is always there;
+ * a priced piece one may wear without
+ * having bought it (his friends) says "Teste grátis" instead of "Seu"
+ */
 function TileMarks(props: {
   worn: boolean;
-  usable: boolean;
+  item: { usable: boolean; owned: boolean; price: number };
   inCart: boolean;
   tag: JSX.Element;
 }) {
+  const trial = () =>
+    props.item.usable && !props.item.owned && props.item.price > 0;
   return (
     <>
       <Show when={props.worn}>
         <span class={cx(tileMark, tileMarkWorn)}>Em uso</span>
       </Show>
-      <Show when={props.usable && !props.worn}>
-        <span class={cx(tileMark, tileMarkMine)} data-owned>
-          <Symbol size={13}>check</Symbol>
-          Seu
-        </span>
+      <Show when={props.item.usable && !props.worn}>
+        <Show
+          when={trial()}
+          fallback={
+            <span class={cx(tileMark, tileMarkMine)} data-owned>
+              <Symbol size={13}>check</Symbol>
+              Seu
+            </span>
+          }
+        >
+          <span class={cx(tileMark, tileMarkTrial)} data-trial>
+            Teste grátis
+          </span>
+        </Show>
       </Show>
-      <Show when={!props.usable}>
+      <Show when={!props.item.usable}>
         <span class={tileLock}>
           <Symbol size={13}>{props.inCart ? "shopping_cart" : "lock"}</Symbol>
+          {props.tag}
+        </span>
+      </Show>
+      <Show when={trial()}>
+        <span class={cx(tileLock, tilePriceOnly)} data-price>
           {props.tag}
         </span>
       </Show>
@@ -229,6 +254,7 @@ function PieceTile(props: {
       aria-selected={props.selected}
       title={props.item.name}
       data-cosmetic-host
+      data-cosmetic-piece={props.item.id}
       disabled={props.busy}
       onPointerEnter={enter}
       onPointerLeave={leave}
@@ -252,7 +278,7 @@ function PieceTile(props: {
       </span>
       <TileMarks
         worn={props.worn}
-        usable={props.item.usable}
+        item={props.item}
         inCart={props.inCart}
         tag={props.tag}
       />
@@ -263,29 +289,12 @@ function PieceTile(props: {
 /**
  * Konkord: what
  * a cart line is, drawn small: the piece's still picture, a name in its
- * style, several packs: a piece of each of the first four
+ * style (no more four pictures squeezed into one)
  */
-function CartIcon(props: {
-  piece?: CosmeticItem | NameStyleItem;
-  several?: CosmeticItem[];
-}) {
+function CartIcon(props: { piece?: CosmeticItem | NameStyleItem }) {
   return (
     <span class={cartIcon} aria-hidden="true" data-shop-cart-icon>
       <Switch fallback={<Symbol size={22}>grid_view</Symbol>}>
-        <Match when={props.several?.length}>
-          <span class={cartMosaic}>
-            <For each={props.several!.slice(0, 4)}>
-              {(one) => (
-                <img
-                  class={cartIconArt}
-                  src={one.still}
-                  alt=""
-                  draggable={false}
-                />
-              )}
-            </For>
-          </span>
-        </Match>
         <Match
           when={
             props.piece?.slot === "namestyle" && (props.piece as NameStyleItem)
@@ -315,16 +324,36 @@ function CartIcon(props: {
   );
 }
 
+/**
+ * Konkord: a soft light around what was just brought into
+ * sight, for a couple of seconds (the page scrolls there first)
+ */
+function glow(el: HTMLElement) {
+  const ring = "var(--md-sys-color-primary)";
+  el.animate?.(
+    [
+      { boxShadow: `0 0 0 0 transparent` },
+      { boxShadow: `0 0 0 3px ${ring}, 0 0 22px 4px ${ring}`, offset: 0.2 },
+      { boxShadow: `0 0 0 3px ${ring}, 0 0 22px 4px ${ring}`, offset: 0.7 },
+      { boxShadow: `0 0 0 0 transparent` },
+    ],
+    { duration: 2600, easing: "ease-out" },
+  );
+}
+
 /** as many pictures as an offer's card draws (the rest are counted) */
 const OFFER_ART = 8;
 
 /**
  * Konkord: the packs an offer gives, pictured: a
- * piece of each with the pack's name under it; a click shows that pack
+ * piece of each with the pack's name under it; a click shows that pack.
+ * The piece in its own shape, as on a profile
  */
 function OfferArt(props: {
   of: { id: string; name: string; piece: CosmeticItem }[];
-  onPick: (id: string) => void;
+  photo?: string;
+  who?: string;
+  onPick: (id: string, piece: string) => void;
 }) {
   return (
     <div class={offerArt} data-shop-offer-art>
@@ -334,9 +363,15 @@ function OfferArt(props: {
             type="button"
             class={offerTile}
             title={`Ver o pack ${one.name}`}
-            onClick={() => props.onPick(one.id)}
+            data-shop-offer-piece={one.piece.id}
+            onClick={() => props.onPick(one.id, one.piece.id)}
           >
-            <CartIcon piece={one.piece} />
+            <PieceArt
+              item={{ ...one.piece, file: one.piece.still }}
+              photo={props.photo}
+              who={props.who}
+              small
+            />
             <span class={cx(offerName, offerTileName)}>{one.name}</span>
           </button>
         )}
@@ -414,6 +449,9 @@ export function Cosmetics() {
   const [payLink, setPayLink] = createSignal<string>();
   /** the cart: things to pay for together (kept in this browser) */
   const [cart, setCart] = createSignal<CartLine[]>([]);
+  /** the cart line opened to see what it gives */
+  const [openLine, setOpenLine] = createSignal<string>();
+  const lineKey = (line: CartLine) => `${line.kind}:${line.id}`;
   /**
    * Konkord: the piece just tapped, in a bar at the
    * bottom with its buttons: the preview and the buy buttons are screens
@@ -766,11 +804,37 @@ export function Cosmetics() {
           ? t`Effect`
           : t`Frame`;
 
+  /** Konkord: a category shown whole, all its packs' pieces */
+  const pickedBundle = () =>
+    pack().startsWith(IN_BUNDLE)
+      ? bundles().find((one) => one.id === pack().slice(IN_BUNDLE.length))
+      : undefined;
   const inPack = (item: { pack?: string }) =>
-    !pack() || (pack() === LOOSE ? !item.pack : item.pack === pack());
+    !pack() ||
+    (pack() === LOOSE
+      ? !item.pack
+      : pickedBundle()
+        ? !!item.pack && pickedBundle()!.packs.includes(item.pack)
+        : item.pack === pack());
   const shownItems = () => items().filter(inPack);
   const shownStyles = () => nameStyles().filter(inPack);
   const pickedPack = () => packs().find((p) => p.id === pack());
+
+  /** how many pieces a category's packs have */
+  const bundlePieces = (bundle: CosmeticBundle) =>
+    packs()
+      .filter((p) => bundle.packs.includes(p.id))
+      .reduce((sum, p) => sum + p.count, 0);
+
+  /** a category's pieces listed, its banner in sight, glowing a moment */
+  function showBundle(id: string) {
+    setPack(IN_BUNDLE + id);
+    requestAnimationFrame(() => {
+      if (!packBannerRef) return;
+      packBannerRef.scrollIntoView({ block: "start", behavior: "smooth" });
+      glow(packBannerRef);
+    });
+  }
 
   const slots = () =>
     SLOT_ORDER.filter((slot) =>
@@ -813,12 +877,26 @@ export function Cosmetics() {
     );
   }
 
-  /** the pack's pieces listed, the pack in sight (to look at each one) */
-  function showPack(id: string) {
+  /**
+   * the pack's pieces listed, the pack in sight (to look at each one).
+   * With `piece`, that piece in sight, glowing for a moment
+   */
+  function showPack(id: string, piece?: string) {
     setPack(id);
-    requestAnimationFrame(() =>
-      packBannerRef?.scrollIntoView({ block: "start", behavior: "smooth" }),
-    );
+    requestAnimationFrame(() => {
+      const tile = piece
+        ? document.querySelector<HTMLElement>(
+            `[data-cosmetic-piece="${CSS.escape(piece)}"]`,
+          )
+        : null;
+      const target = tile ?? packBannerRef;
+      if (!target) return;
+      target.scrollIntoView({
+        block: tile ? "center" : "start",
+        behavior: "smooth",
+      });
+      glow(target);
+    });
   }
 
   /** what the preview shows in a kind: what is tried on, else what is worn */
@@ -1031,7 +1109,12 @@ export function Cosmetics() {
       </Text>
 
       {/* how others see you */}
-      <div class={preview} data-cosmetic-host ref={previewRef}>
+      <div
+        class={preview}
+        data-cosmetic-host
+        data-name-preview
+        ref={previewRef}
+      >
         <Avatar
           size={80}
           src={me()?.animatedAvatarURL}
@@ -1176,16 +1259,38 @@ export function Cosmetics() {
           <For each={cart()}>
             {(line) => (
               <span class={cartLine}>
+                {/* (a category was four pictures squeezed
+                    into one: one picture, the rest under "Detalhes") */}
                 <CartIcon
-                  piece={lineArt(line, shop())}
-                  several={
-                    line.kind === "bundle"
-                      ? bundleArt(line.id, shop()).map((one) => one.piece)
-                      : undefined
+                  piece={
+                    lineArt(line, shop()) ??
+                    bundleArt(line.id, shop())[0]?.piece
                   }
                 />
                 {lineName(line, shop())} ·{" "}
                 {money(linePrice(line, shop()).cents)}
+                <Show when={lineContents(line, shop())}>
+                  <button
+                    type="button"
+                    class={cartDetails}
+                    aria-expanded={openLine() === lineKey(line)}
+                    data-shop-cart-details={lineKey(line)}
+                    onClick={() =>
+                      setOpenLine(
+                        openLine() === lineKey(line)
+                          ? undefined
+                          : lineKey(line),
+                      )
+                    }
+                  >
+                    Detalhes
+                    <Symbol size={14}>
+                      {openLine() === lineKey(line)
+                        ? "expand_less"
+                        : "expand_more"}
+                    </Symbol>
+                  </button>
+                </Show>
                 <button
                   type="button"
                   class={cartRemove}
@@ -1199,13 +1304,96 @@ export function Cosmetics() {
               </span>
             )}
           </For>
+          {/* Konkord */}
+          <Show
+            when={(() => {
+              const line = cart().find((one) => lineKey(one) === openLine());
+              const inside = line && lineContents(line, shop());
+              return line && inside ? { line, ...inside } : undefined;
+            })()}
+          >
+            {(open) => (
+              <div class={cartOpen} data-shop-cart-open>
+                <span class={packInfo}>
+                  {lineName(open().line, shop())}:{" "}
+                  {open().line.kind === "bundle"
+                    ? `${open().parts.length} packs`
+                    : `${open().parts.length} peças`}
+                </span>
+                <div class={cartParts}>
+                  <For each={open().parts}>
+                    {(part) => (
+                      <button
+                        type="button"
+                        class={cartPart}
+                        classList={{ [cartPartMine]: part.owned }}
+                        title={
+                          part.kind === "pack"
+                            ? `Ver o pack ${part.name}`
+                            : part.name
+                        }
+                        data-shop-cart-part={part.id}
+                        onClick={() =>
+                          part.kind === "pack"
+                            ? showPack(part.id)
+                            : showPack(open().line.id, part.id)
+                        }
+                      >
+                        <Show
+                          when={part.piece?.slot !== "namestyle" && part.piece}
+                          fallback={
+                            <StyledName
+                              style={(part.piece as NameStyleItem)?.style}
+                              name={myName() || "Aa"}
+                              fallback="Aa"
+                              play={false}
+                            />
+                          }
+                        >
+                          <PieceArt
+                            item={{
+                              ...(part.piece as CosmeticItem),
+                              file: (part.piece as CosmeticItem).still,
+                            }}
+                            photo={me()?.avatarURL}
+                            who={myName()}
+                            small
+                          />
+                        </Show>
+                        <span class={offerName}>
+                          {part.kind === "pack"
+                            ? part.name
+                            : nameParts(part.name)[1]}
+                        </span>
+                        <span class={cartPartPrice}>
+                          {part.owned
+                            ? "Já é seu"
+                            : part.cents
+                              ? `${part.count ? `${part.count} peças · ` : ""}${money(part.cents)}`
+                              : "Só no pack"}
+                        </span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+                <span class={packInfo} data-shop-cart-saving>
+                  {open().line.kind === "bundle" ? "Um a um" : "Uma a uma"}{" "}
+                  sairia {money(open().apart)} · {lineName(open().line, shop())}{" "}
+                  por {money(open().cents)}
+                  {open().apart > open().cents
+                    ? ` · você economiza ${money(open().apart - open().cents)}`
+                    : ""}
+                </span>
+              </div>
+            )}
+          </Show>
           {/* Konkord: the kit, said where it is paid */}
           <Show when={kit()}>
             {(one) => (
               <Show when={total().kits || kitMissing(cart(), shop())}>
                 <span class={packInfo} data-shop-cart-kit>
                   {total().kits
-                    ? `Kit de ${one().count} peças por ${money(payOf(one()))}${total().kits > 1 ? ` (${total().kits} kits)` : ""}. `
+                    ? `Pack montado por você: ${one().count} peças por ${money(payOf(one()))}${total().kits > 1 ? ` (${total().kits} packs)` : ""}. `
                     : ""}
                   {kitMissing(cart(), shop())
                     ? `Com mais ${kitMissing(cart(), shop())} ${kitMissing(cart(), shop()) === 1 ? "peça" : "peças"}, ${total().kits ? "outras " : ""}${one().count} saem por ${money(payOf(one()))}.`
@@ -1260,11 +1448,12 @@ export function Cosmetics() {
             </Text>
           </Show>
           <div class={bundleRow}>
-            {/* Konkord: the kit, pieces of my choice */}
+            {/* Konkord: the kit, pieces of my choice; "a opção do próprio
+                usuário montar seu pack" */}
             <Show when={kit()}>
               {(one) => (
                 <div class={bundleCard} data-shop-kit>
-                  <span class={packTitle}>Kit de {one().count} peças</span>
+                  <span class={packTitle}>Monte seu pack</span>
                   <span class={packInfo}>
                     {one().count} peças à sua escolha, de qualquer tema
                     <Show when={kitApart()}>
@@ -1324,8 +1513,20 @@ export function Cosmetics() {
                   </span>
                   <OfferArt
                     of={bundleArt(bundle.id, shop())}
+                    photo={me()?.avatarURL}
+                    who={myName()}
                     onPick={showPack}
                   />
+                  {/* Konkord */}
+                  <button
+                    type="button"
+                    class={chip}
+                    data-shop-see-bundle={bundle.id}
+                    onClick={() => showBundle(bundle.id)}
+                  >
+                    <Symbol size={16}>grid_view</Symbol>
+                    Ver as {bundlePieces(bundle)} peças
+                  </button>
                   <span class={buyPair}>
                     <button
                       type="button"
@@ -1451,6 +1652,59 @@ export function Cosmetics() {
               </div>
             )}
           </Show>
+          {/* Konkord: a whole category in the list */}
+          <Show when={pickedBundle()}>
+            {(b) => (
+              <div
+                class={packBanner}
+                ref={packBannerRef}
+                data-shop-bundle-banner={b().id}
+              >
+                <span class={packTitle}>{b().name}</span>
+                <span class={packInfo}>
+                  {b().packs.length} packs · {bundlePieces(b())} peças
+                  <Show when={b().sold}>
+                    {" "}
+                    · <Price of={b()} /> (um a um {money(b().apart)})
+                  </Show>
+                </span>
+                <span class={packSpace} />
+                <Show when={b().sold}>
+                  <span class={buyPair}>
+                    <button
+                      type="button"
+                      class={buyButton}
+                      disabled={busy()}
+                      onClick={() =>
+                        void buy({ kind: "bundle", id: b().id }, b().name)
+                      }
+                    >
+                      <Symbol size={16}>shopping_cart</Symbol>
+                      Comprar · <Price of={b()} />
+                    </button>
+                    <CartButton line={{ kind: "bundle", id: b().id }} />
+                  </span>
+                </Show>
+                <div class={bundleChips}>
+                  <For each={packs().filter((p) => b().packs.includes(p.id))}>
+                    {(p) => (
+                      <button
+                        type="button"
+                        class={chip}
+                        title={`Só o pack ${p.name}`}
+                        onClick={() => setPack(p.id)}
+                      >
+                        {p.name}
+                        <Show when={p.owned}>
+                          <Symbol size={14}>check</Symbol>
+                        </Show>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </div>
+            )}
+          </Show>
         </Column>
       </Show>
 
@@ -1560,7 +1814,7 @@ export function Cosmetics() {
                   </span>
                   <TileMarks
                     worn={mine().namestyle?.id === item.id}
-                    usable={item.usable}
+                    item={item}
                     inCart={cartHas(item)}
                     tag={tag(item)}
                   />
@@ -1755,6 +2009,12 @@ function MiniCard(props: {
   cardColor?: string;
 }) {
   const tint = () => cardColorProps(props.cardColor);
+  // Konkord: its corners follow its frame's opening
+  const corners = useFrameCorners(
+    () => props.frame,
+    () => ({ width: props.width, height: props.height }),
+    MINI_RADIUS,
+  );
   return (
     <div
       class={cx(miniCard, tint().class)}
@@ -1763,9 +2023,15 @@ function MiniCard(props: {
         width: `${props.width}px`,
         height: `${props.height}px`,
         ...tint().style,
+        "border-radius": corners(),
       }}
     >
-      <div class={miniBanner} />
+      <div
+        class={miniBanner}
+        style={{
+          "border-radius": corners()?.replace(/^(\S+) (\S+).*$/, "$1 $2 0 0"),
+        }}
+      />
       <Show when={props.name}>
         <div class={miniPhoto}>
           <Avatar size={40} src={props.photo} fallback={props.name} />
@@ -1839,10 +2105,13 @@ const swatchInput = css({
   cursor: "pointer",
 });
 
+/** a preview card's corners, px */
+const MINI_RADIUS = 10;
+
 const miniCard = css({
   position: "relative",
   flexShrink: 0,
-  borderRadius: "10px",
+  borderRadius: `${MINI_RADIUS}px`,
   background: "var(--md-sys-color-surface-container-highest)",
 });
 
@@ -1855,6 +2124,8 @@ const miniBanner = css({
 
 const miniPhoto = css({
   position: "absolute",
+  // over the effect and frame (ProfileCosmetics.tsx), like the card's
+  zIndex: 4,
   left: "10px",
   top: "calc(34% - 20px)",
   borderRadius: "50%",
@@ -1865,6 +2136,8 @@ const miniPhoto = css({
 
 const miniName = css({
   display: "block",
+  position: "relative",
+  zIndex: 4,
   margin: "30px 12px 0",
   fontWeight: 600,
   fontSize: "13px",
@@ -1906,6 +2179,8 @@ const previewRow = css({
 
 const previewName = css({
   fontWeight: 600,
+  // (room for a name's letters to hop: the box cuts what leaves it)
+  padding: "3px 4px 2px",
   overflow: "hidden",
   whiteSpace: "nowrap",
   textOverflow: "ellipsis",
@@ -2058,6 +2333,18 @@ const tileMarkWorn = css({
   color: "var(--md-sys-color-on-primary)",
 });
 
+// (worn for free, not bought: provisional)
+const tileMarkTrial = css({
+  background: "var(--md-sys-color-secondary-container)",
+  color: "var(--md-sys-color-on-secondary-container)",
+});
+
+// (the price of a piece one may already wear: there, quieter)
+const tilePriceOnly = css({
+  background: "var(--md-sys-color-surface-container-highest)",
+  color: "var(--md-sys-color-on-surface-variant)",
+});
+
 const tileLock = css({
   position: "absolute",
   top: "7px",
@@ -2161,6 +2448,71 @@ const cartBar = css({
     "color-mix(in srgb, var(--md-sys-color-primary) 10%, var(--md-sys-color-surface-container-high))",
 });
 
+// Konkord: a pack or a category in the cart, opened
+const cartDetails = css({
+  display: "inline-flex",
+  alignItems: "center",
+  gap: "2px",
+  padding: "2px 8px",
+  border: "1px solid var(--md-sys-color-outline-variant)",
+  borderRadius: "999px",
+  background: "none",
+  color: "inherit",
+  font: "inherit",
+  fontSize: "12px",
+  cursor: "pointer",
+  transition: "background .15s ease-out",
+  "&:hover": { background: "var(--md-sys-color-surface-container-highest)" },
+});
+
+// (on a line of its own, under the cart's lines)
+const cartOpen = css({
+  isolation: "isolate",
+  flexBasis: "100%",
+  display: "flex",
+  flexDirection: "column",
+  gap: "8px",
+  padding: "10px 12px",
+  borderRadius: "var(--borderRadius-md)",
+  background: "var(--md-sys-color-surface-container)",
+});
+
+const cartParts = css({
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "flex-end",
+  gap: "10px",
+});
+
+const cartPart = css({
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: "3px",
+  minWidth: "64px",
+  maxWidth: "110px",
+  padding: "4px",
+  border: "none",
+  borderRadius: "var(--borderRadius-md)",
+  background: "none",
+  color: "inherit",
+  font: "inherit",
+  cursor: "pointer",
+  transition: "transform .15s ease-out, background .15s ease-out",
+  "&:hover": {
+    transform: "translateY(-2px)",
+    background: "var(--md-sys-color-surface-container-high)",
+  },
+});
+
+const cartPartMine = css({ opacity: 0.55 });
+
+const cartPartPrice = css({
+  fontSize: "12px",
+  fontWeight: 700,
+  whiteSpace: "nowrap",
+});
+
 const cartLine = css({
   display: "inline-flex",
   alignItems: "center",
@@ -2201,29 +2553,21 @@ const cartIconPlate = css({
   objectPosition: "right center",
 });
 
-// (several packs: a piece of each, two by two)
-const cartMosaic = css({
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr",
-  gridAutoRows: "50%",
-  width: "100%",
-  height: "100%",
-  "&:has(> :only-child)": { gridTemplateColumns: "1fr", gridAutoRows: "100%" },
-});
-
+// (each piece in its shape, the names on one line under them)
 const offerArt = css({
   display: "flex",
   flexWrap: "wrap",
-  alignItems: "center",
-  gap: "6px",
+  alignItems: "flex-end",
+  gap: "8px",
 });
 
 const offerTile = css({
   display: "flex",
   flexDirection: "column",
   alignItems: "center",
-  gap: "2px",
-  width: "52px",
+  gap: "4px",
+  minWidth: "52px",
+  maxWidth: "104px",
   padding: 0,
   border: "none",
   background: "none",
@@ -2233,7 +2577,7 @@ const offerTile = css({
   transition: "transform 0.15s ease-out",
   "&:hover": { transform: "translateY(-2px)" },
   // Konkord: room for "Tempestade", "Quarentena" on a phone
-  "@media (max-width: 600px)": { width: "60px" },
+  "@media (max-width: 600px)": { minWidth: "60px" },
 });
 
 // (a piece of the kit's example: as wide as its shape, its kind under it)
@@ -2294,6 +2638,10 @@ const bundleRow = css({
 });
 
 const bundleCard = css({
+  // Konkord (the kit's example frame, a green rectangle, was
+  // drawn over the preview while the page scrolled): its pieces' layers stay
+  // inside the card, as a tile's do
+  isolation: "isolate",
   display: "flex",
   flexDirection: "column",
   alignItems: "flex-start",
@@ -2331,6 +2679,14 @@ const packInfo = css({
 });
 
 const packSpace = css({ flex: 1 });
+
+// (a category's packs, on a line of their own in its banner)
+const bundleChips = css({
+  flexBasis: "100%",
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "6px",
+});
 
 // Konkord: a pack's
 // whole name under its picture, in up to two lines

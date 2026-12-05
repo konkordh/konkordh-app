@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { styled } from "styled-system/jsx";
 
 import { useVoice } from "@revolt/rtc";
-import { ScreenShareQualityName } from "@revolt/state/stores/Voice";
+import { HIGH_FPS, ScreenShareQualityName } from "@revolt/state/stores/Voice";
 import {
   HEIGHT_LABELS,
   VipMark,
@@ -36,7 +36,7 @@ export function StreamQualityChoice(props: {
   const voice = useVoice();
   const locked = () =>
     voice.provider() === "konkord" &&
-    !voice.streamFormatOptions().fps.includes(60);
+    !voice.streamFormatOptions().fps.includes(HIGH_FPS);
   const goVip = () => (props.onVip ? props.onVip() : openVipScreen());
 
   /**
@@ -87,14 +87,21 @@ export function StreamQualityChoice(props: {
             </button>
           )}
         </For>
-        <Show when={locked() && !rates().includes(60)}>
+        <Show when={locked() && !rates().includes(HIGH_FPS)}>
           <button type="button" class={chip()} onClick={goVip}>
-            60 FPS <VipMark>VIP</VipMark>
+            {HIGH_FPS} FPS <VipMark>VIP</VipMark>
           </button>
         </Show>
       </Row>
       <Show when={locked()}>
         <Hint>1440p e 60 FPS são do VIP: clique neles para ver os planos.</Hint>
+      </Show>
+      {/* Konkord */}
+      <Show when={selected()?.fps === HIGH_FPS}>
+        <Hint data-fps-hint>
+          60 FPS fica mais fluido, mas pesa mais no PC e na internet. Para a
+          maioria das lives, 30 basta.
+        </Hint>
       </Show>
       <Show when={text()}>
         {(mode) => (

@@ -1,7 +1,7 @@
 import { For, Show, createMemo } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
-import { ServerMember } from "stoat.js";
+import { ServerMember } from "@stoat/lib";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 

@@ -39,7 +39,7 @@ import { CallChat } from "@revolt/ui/components/features/voice/CallChat";
 import { ChannelHeader } from "../ChannelHeader";
 import { ChannelPageProps } from "../ChannelPage";
 
-import { Channel } from "stoat.js";
+import { Channel } from "@stoat/lib";
 import { MessageComposition } from "./Composition";
 import { isLargeServer } from "./largeServer";
 import { MemberSidebar } from "./MemberSidebar";
@@ -98,6 +98,17 @@ export function TextChannel(props: ChannelPageProps) {
 
   const canConnect = () =>
     props.channel.isVoice && props.channel.havePermission("Connect");
+
+  // Konkord: a DM's call is on our voice server: who is in
+  // it, so its card shows up for the other person too
+  createEffect(() => {
+    const channel = props.channel;
+    if (
+      (channel.type === "DirectMessage" || channel.type === "Group") &&
+      konkordVoice.enabledFor(channel)
+    )
+      onCleanup(konkordVoice.watchRoom(channel.id));
+  });
 
   // Konkord: on desktop, show the call on the left and the chat on the right
   const voice = useVoice();

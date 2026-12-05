@@ -8,7 +8,7 @@ import {
   relayConfig,
   relayOrigin,
 } from "@revolt/common/lib/stoatRelay";
-import { Client, UserLimits } from "stoat.js";
+import { Client, UserLimits } from "@stoat/lib";
 
 import { DefaultHost } from ".";
 

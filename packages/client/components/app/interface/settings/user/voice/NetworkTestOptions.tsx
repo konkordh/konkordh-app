@@ -5,7 +5,7 @@ import { type NetworkResult, testNetwork } from "@revolt/rtc/networkTest";
 import { CategoryButton, Column, Text } from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
-const VERDICTS: Record<
+export const VERDICTS: Record<
   NetworkResult["verdict"],
   { icon: string; text: string }
 > = {
@@ -19,11 +19,11 @@ const VERDICTS: Record<
   },
   limited: {
     icon: "warning",
-    text: "Rede fechada (comum em internet de celular e em algumas operadoras): pode falhar com quem também estiver numa rede fechada. Prefira o Wi-Fi de casa; se a operadora oferecer IPv6, ligue no roteador.",
+    text: "Rede fechada (comum em internet de celular e em algumas operadoras): pode falhar com quem também estiver numa rede fechada; aí a live vem pelo servidor do Stoat, em qualidade menor. Prefira o Wi-Fi de casa; se a operadora oferecer IPv6, ligue no roteador.",
   },
   blocked: {
     icon: "block",
-    text: "Sua rede bloqueia conexões diretas (comum em redes de empresa e escola): não dá para assistir nem transmitir lives daqui.",
+    text: "Sua rede bloqueia conexões diretas (comum em redes de empresa e escola): as lives tentam pelo servidor do Stoat, em qualidade menor.",
   },
 };
 

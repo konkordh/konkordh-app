@@ -1,7 +1,8 @@
-import type { User, UserProfile } from "stoat.js";
+import type { User, UserProfile } from "@stoat/lib";
 
-/** A profile just fetched isn't fetched again for this long */
-const FRESH_MS = 60_000;
+/** A profile just fetched isn't fetched again for this long (Konkord 1 min
+ * made the card wait ~0,5 s again for people looked at a while ago) */
+const FRESH_MS = 5 * 60_000;
 /** Animated banners bigger than this only load when the card really opens */
 const PRELOAD_MAX_BYTES = 3_000_000;
 const MAX_KEPT = 200;

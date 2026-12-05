@@ -15,7 +15,7 @@ import { CONFIGURATION } from "@revolt/common";
 import { AppConfig, normalizeHost, STOAT_HOST } from "@revolt/common/lib/env";
 import { LoadingScreen, useSnackbar } from "@revolt/ui";
 
-import type { Client } from "stoat.js";
+import type { Client } from "@stoat/lib";
 
 import {
   chooseRelay,

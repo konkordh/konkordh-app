@@ -3,7 +3,7 @@ import { createEffect, createSignal, JSX, on, onCleanup, Show } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
 import { useQueryClient } from "@tanstack/solid-query";
-import { API, Server, File as StoatFile, User, UserProfile } from "stoat.js";
+import { API, Server, File as StoatFile, User, UserProfile } from "@stoat/lib";
 
 import { useClient } from "@revolt/client";
 import { useInstance } from "@revolt/instance";

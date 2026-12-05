@@ -21,6 +21,11 @@ export type WornItem = {
   still: string;
   slice?: FrameSlice;
   /**
+   * a frame: how deep the painted part of each side goes, [top, right,
+   * bottom, left] in the picture's pixels (see frameInsets)
+   */
+  depth?: FrameDepth;
+  /**
    * drawn past its usual box: a decoration at 150 % of the picture (not
    * 120 %), a nameplate leaping out of its row (the picture half as tall
    * again, the row in its middle)
@@ -31,6 +36,186 @@ const BIG_SLOTS: CosmeticSlot[] = ["decoration", "nameplate"];
 export type FrameSlice =
   | [number, number, number, number, number]
   | [number, number, number, number, number, number];
+
+export type FrameDepth = [number, number, number, number];
+
+/** a frame's painted depth, if it makes sense for its border sizes */
+export function depthFrom(
+  value: unknown,
+  slice: FrameSlice | undefined,
+): FrameDepth | undefined {
+  if (!slice || !Array.isArray(value) || value.length !== 4) return undefined;
+  // (each within its own side's border)
+  return value.every(
+    (n, i) =>
+      typeof n === "number" &&
+      Number.isFinite(n) &&
+      n >= 0 &&
+      n <= slice[i + 1],
+  )
+    ? (value as FrameDepth)
+    : undefined;
+}
+
+/** how much of a frame's border sits outside the card, by default */
+export const FRAME_OUTSIDE = 0.85;
+/** how far a frame's paint may enter the card (the top, over the banner, more) */
+export const FRAME_MAX_IN = 12;
+export const FRAME_MAX_IN_TOP = 28;
+
+/**
+ * Konkord: where a frame's border goes around a card `width` px wide: the
+ * inset of each side ([top, right, bottom, left], px, negative = outside)
+ * and the border's width. Without its painted depth, a share of the border
+ * (FRAME_OUTSIDE, or the frame's own 6th number) sits outside. With it (the
+ * standard of "o aro não tampa"), the painted part touches
+ * the card and enters it at most FRAME_MAX_IN px (FRAME_MAX_IN_TOP on top);
+ * the transparent margin around the paint goes outside
+ */
+export function frameInsets(
+  slice: FrameSlice,
+  width: number,
+  depth?: FrameDepth,
+): { insets: number[]; borders: number[] } {
+  const scale = width / slice[0];
+  const outside = (slice[5] ?? FRAME_OUTSIDE * 100) / 100;
+  const borders = slice.slice(1, 5).map((side) => side * scale);
+  const insets = borders.map((border, i) => {
+    // (a side painted only at its corners, depth 0: as before)
+    if (!depth || !border || !depth[i]) return -border * outside;
+    const paint = depth[i] * scale;
+    // (at least 1 px over it: a hairline of the page between them otherwise)
+    const inside = Math.min(
+      Math.max(paint - border * outside, 1),
+      i === 0 ? FRAME_MAX_IN_TOP : FRAME_MAX_IN,
+    );
+    // the paint's outer edge `paint` px from the border's outer edge: it sits
+    // `inside` px over the card
+    return inside - paint;
+  });
+  return { insets, borders };
+}
+
+/** a frame's pixel counted as paint (anything fainter is clear) */
+const FRAME_PAINT_ALPHA = 40;
+/** a frame's pixel that hides the card under it (a glow over the opening doesn't) */
+const FRAME_COVER_ALPHA = 128;
+/** the most a card's corner is rounded for a frame (a corner left open) */
+export const FRAME_CORNER_MAX = 64;
+
+/**
+ * Konkord: how round each corner of a card `width`×`height` px is under
+ * its frame ([top-left, top-right, bottom-right, bottom-left], px): the card
+ * follows the curve of the frame's opening. A frame's opening has round
+ * corners; the card's banner and boxes have square ones, which showed over
+ * the frame's inner edge. The frame drawn as the page draws it (CSS
+ * border-image: corners at scale, sides stretched), from its picture's
+ * alpha (`w`×`h`, one byte per pixel); near each corner, the clear pixels
+ * reached from the frame's outer edge are outside it, those reached from
+ * further in are its opening. Where `frameInsets` puts the card, its corner
+ * is rounded as far as it goes without cutting into the opening (what it
+ * cuts is under the frame's paint, or outside it), at most FRAME_CORNER_MAX
+ * px. `least`: nothing to measure
+ */
+export function frameCorners(
+  alpha: ArrayLike<number>,
+  w: number,
+  h: number,
+  slice: FrameSlice,
+  width: number,
+  height: number,
+  depth: FrameDepth | undefined,
+  least: number,
+): [number, number, number, number] {
+  const scale = width / slice[0];
+  const [, top, right, bottom, left] = slice;
+  const { insets, borders } = frameInsets(slice, width, depth);
+  // the frame's box, and where a point of it comes from in the picture
+  const W = width - insets[1] - insets[3];
+  const H = height - insets[0] - insets[2];
+  const [bt, br, bb, bl] = borders;
+  if (!(W > bl + br && H > bt + bb) || w < left + right || h < top + bottom)
+    return [least, least, least, least];
+  const fromX = (x: number) =>
+    x < bl
+      ? x / scale
+      : x >= W - br
+        ? w - (W - x) / scale
+        : left + ((x - bl) * (w - left - right)) / (W - bl - br);
+  const fromY = (y: number) =>
+    y < bt
+      ? y / scale
+      : y >= H - bb
+        ? h - (H - y) / scale
+        : top + ((y - bt) * (h - top - bottom)) / (H - bt - bb);
+  const pick = (x: number, y: number) => {
+    const px = Math.min(w - 1, Math.max(0, Math.floor(fromX(x + 0.5))));
+    const py = Math.min(h - 1, Math.max(0, Math.floor(fromY(y + 0.5))));
+    return alpha[py * w + px];
+  };
+  const corners: [boolean, boolean, number, number][] = [
+    [false, false, insets[3], insets[0]],
+    [true, false, insets[1], insets[0]],
+    [true, true, insets[1], insets[2]],
+    [false, true, insets[3], insets[2]],
+  ];
+  return corners.map(([flipX, flipY, insetX, insetY]) => {
+    // the card's corner, from the frame box's corner
+    const X = Math.max(0, -insetX);
+    const Y = Math.max(0, -insetY);
+    // the piece of the frame where that corner's rounding can reach
+    const pw = Math.min(Math.ceil(X + FRAME_CORNER_MAX + 2), Math.floor(W / 2));
+    const ph = Math.min(Math.ceil(Y + FRAME_CORNER_MAX + 2), Math.floor(H / 2));
+    if (pw < 1 || ph < 1) return least;
+    const piece = new Uint8Array(pw * ph);
+    for (let v = 0; v < ph; v++)
+      for (let u = 0; u < pw; u++)
+        piece[v * pw + u] = pick(flipX ? W - 1 - u : u, flipY ? H - 1 - v : v);
+    /** pixels under `below` joined to the seeds */
+    const reach = (
+      below: number,
+      seeds: [number, number][],
+      skip?: Uint8Array,
+    ) => {
+      const seen = new Uint8Array(pw * ph);
+      const stack: number[] = [];
+      const add = (u: number, v: number) => {
+        const i = v * pw + u;
+        if (seen[i] || skip?.[i] || piece[i] >= below) return;
+        seen[i] = 1;
+        stack.push(i);
+      };
+      for (const [u, v] of seeds) add(u, v);
+      while (stack.length) {
+        const i = stack.pop()!;
+        const u = i % pw;
+        const v = (i - u) / pw;
+        if (u > 0) add(u - 1, v);
+        if (u < pw - 1) add(u + 1, v);
+        if (v > 0) add(u, v - 1);
+        if (v < ph - 1) add(u, v + 1);
+      }
+      return seen;
+    };
+    const edge: [number, number][] = [];
+    const inner: [number, number][] = [];
+    for (let u = 0; u < pw; u++) edge.push([u, 0]), inner.push([u, ph - 1]);
+    for (let v = 0; v < ph; v++) edge.push([0, v]), inner.push([pw - 1, v]);
+    const outside = reach(FRAME_PAINT_ALPHA, edge);
+    const opening = reach(FRAME_COVER_ALPHA, inner, outside);
+    // a corner rounded by r leaves out a point (dx, dy) from it when
+    // r > dx + dy + √(2·dx·dy)
+    let r = FRAME_CORNER_MAX;
+    for (let v = Math.floor(Y); v < ph; v++)
+      for (let u = Math.floor(X); u < pw; u++)
+        if (opening[v * pw + u]) {
+          const dx = Math.max(0, u - X);
+          const dy = Math.max(0, v - Y);
+          r = Math.min(r, dx + dy + Math.sqrt(2 * dx * dy));
+        }
+    return Math.max(0, Math.floor(r));
+  }) as [number, number, number, number];
+}
 
 /** the border sizes, if they make sense (each side under half the width) */
 export function sliceFrom(value: unknown): FrameSlice | undefined {
@@ -155,6 +340,8 @@ export type Worn = Partial<Record<CosmeticSlot, WornItem>> & {
   namestyle?: NameStyle;
   /** the profile card's colour (free for everyone): #rrggbb or the rainbow */
   cardcolor?: CardColor;
+  /** VIP now: a star after the name */
+  vip?: true;
 };
 
 /**
@@ -343,6 +530,8 @@ export function wornFrom(value: unknown): Worn | null {
       worn[slot] = { id: item.id, file: item.file, still: item.still };
       const slice = sliceFrom(item.slice);
       if (slice) worn[slot].slice = slice;
+      const depth = depthFrom(item.depth, slice);
+      if (depth) worn[slot].depth = depth;
       if (item.big === true && BIG_SLOTS.includes(slot)) worn[slot].big = true;
     }
   }
@@ -407,6 +596,7 @@ export function catalogFrom(value: unknown): CosmeticItem[] {
         still: item.still,
         // a frame's border sizes (without them it isn't drawn)
         ...(slice ? { slice } : {}),
+        ...(depthFrom(item.depth, slice) ? { depth: item.depth } : {}),
         // drawn past its box (a decoration or nameplate only)
         ...(item.big === true && BIG_SLOTS.includes(item.slot)
           ? { big: true }

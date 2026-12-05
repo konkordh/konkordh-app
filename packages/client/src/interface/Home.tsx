@@ -2,6 +2,7 @@ import { type JSX, For, Show, createSignal } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { Trans } from "@lingui/solid/macro";
+import { PublicChannelInvite } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 

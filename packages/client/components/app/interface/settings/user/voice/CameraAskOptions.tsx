@@ -21,7 +21,7 @@ export function CameraAskOptions() {
           icon="blank"
           action={<Checkbox checked={ask()} />}
           onClick={() => state.settings.setValue("konkord:camera_ask", !ask())}
-          description="Na call, a câmera de quem você ainda não aceitou aparece só como “Câmera ligada”, com o botão Ver câmera. Depois de aceita, ela abre sozinha nas próximas calls."
+          description="Na chamada, a câmera de quem você ainda não aceitou aparece só como “Câmera ligada”, com o botão Ver câmera. Depois de aceita, ela abre sozinha nas próximas calls."
         >
           Perguntar antes de mostrar a câmera de alguém novo
         </CategoryButton>

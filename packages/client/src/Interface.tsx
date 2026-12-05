@@ -8,7 +8,7 @@ import {
   Switch,
 } from "solid-js";
 
-import { Server } from "stoat.js";
+import { Server } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { ChannelContextMenu, ServerContextMenu } from "@revolt/app";
@@ -25,6 +25,7 @@ import {
   useLocation,
 } from "@revolt/routing";
 import { setActivitySharing } from "@revolt/rtc/friendsActivity";
+import { IncomingCall } from "@revolt/rtc/IncomingCall";
 import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import { useState } from "@revolt/state";
 import { LAYOUT_SECTIONS } from "@revolt/state/stores/Layout";
@@ -192,6 +193,8 @@ const Interface = (props: { children: JSX.Element }) => {
         </Switch>
 
         <NotificationsWorker />
+        {/* Konkord: a call in a DM or group conversation rings, then waits on screen */}
+        <IncomingCall />
         {/* Konkord: birth date, calls from 14 years old */}
         <AgeGate />
         {/* Konkord: the Konkord role in Konkord servers */}

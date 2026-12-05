@@ -1,6 +1,6 @@
 import { batch, createEffect, on, onCleanup, onMount } from "solid-js";
 
-import { type Client, File } from "stoat.js";
+import { type Client, File } from "@stoat/lib";
 
 import { asleep } from "@revolt/ui/components/utils/sleep";
 

@@ -1,5 +1,12 @@
 import { useQuery } from "@tanstack/solid-query";
-import { JSX, onMount, Show } from "solid-js";
+import {
+  createSignal,
+  JSX,
+  onCleanup,
+  onMount,
+  Show,
+  Suspense,
+} from "solid-js";
 import { css, cva, cx } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -13,6 +20,7 @@ import {
   cardColorProps,
   ProfileEffect,
   ProfileFrame,
+  useFrameCorners,
 } from "../features/profiles/ProfileCosmetics";
 import {
   bannerPreviewOf,
@@ -25,6 +33,8 @@ import {
  * same number is written in `base` (Panda reads styles when building)
  */
 const CARD_WIDTH = 340;
+/** the card's corners (--borderRadius-xl), px */
+const CARD_RADIUS = 28;
 
 /**
  * Base element for the card
@@ -104,6 +114,23 @@ export function UserCardContent(
   const close = () => props.onClose?.();
   /** Konkord: the card's colour (free) */
   const tint = () => cardColorProps(cosmeticsOf(props.user.id)?.cardcolor);
+  /** Konkord: its corners follow its frame's opening */
+  // (the frame's sides stretch with the card's height: measured)
+  const [height, setHeight] = createSignal(0);
+  let observer: ResizeObserver | undefined;
+  onCleanup(() => observer?.disconnect());
+  const measure = (card: HTMLDivElement) => {
+    observer?.disconnect();
+    observer = new ResizeObserver(() =>
+      setHeight(card.offsetHeight),
+    );
+    observer.observe(card);
+  };
+  const corners = useFrameCorners(
+    () => cosmeticsOf(props.user.id)?.frame,
+    () => ({ width: CARD_WIDTH, height: height() }),
+    CARD_RADIUS,
+  );
   const bannerUrl = () =>
     props.preview &&
     (query.data?.banner?.size ?? Infinity) > ANIMATED_BANNER_MAX_BYTES
@@ -115,8 +142,9 @@ export function UserCardContent(
       {/* Konkord: the card's profile effect and frame sit over it, outside
           its scrolling */}
       <div
+        ref={measure}
         class={cx(shell, tint().class)}
-        style={tint().style}
+        style={{ ...tint().style, "border-radius": corners() }}
         data-rainbow={tint()["data-rainbow"]}
       >
         <div
@@ -127,6 +155,7 @@ export function UserCardContent(
           style={{
             "will-change": "auto",
             background: tint().class ? "transparent" : undefined,
+            "border-radius": corners(),
           }}
           on:pointerdown={(e) => {
             e.preventDefault();
@@ -158,7 +187,12 @@ export function UserCardContent(
                 plain
               />
               <Profile.Roles member={props.member} plain />
-              <Profile.InCommon user={props.user} member={props.member} />
+              {/* Konkord (the page went dark while it
+                  loaded): Stoat's answer for "em comum" can take seconds;
+                  the rest of the card doesn't wait for it */}
+              <Suspense>
+                <Profile.InCommon user={props.user} member={props.member} />
+              </Suspense>
               <Profile.Badges user={props.user} plain />
               <Show when={props.bot}>
                 <Profile.Owner bot={props.bot!} />

@@ -1,8 +1,8 @@
 import { Match, Switch, createSignal, onMount } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
+import { RE_CUSTOM_EMOJI } from "@stoat/lib";
 import { Handler } from "mdast-util-to-hast";
-import { RE_CUSTOM_EMOJI } from "stoat.js";
 import { cva } from "styled-system/css";
 import { Plugin } from "unified";
 import { visit } from "unist-util-visit";
@@ -82,7 +82,7 @@ export function RenderCustomEmoji(props: { id: string }) {
                           </Match>
                         </Switch>
                         <span>
-                          <Trans>Alt+Click to yoink</Trans>
+                          <Trans>Alt+Click to favourite</Trans>
                         </span>
                       </Column>
                     </Match>

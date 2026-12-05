@@ -1,4 +1,6 @@
 import { Trans } from "@lingui/solid/macro";
+import { PublicChannelInvite } from "@stoat/lib";
+import { styled } from "styled-system/jsx";
 
 import { CategoryButton, Column, Symbol } from "@revolt/ui";
 

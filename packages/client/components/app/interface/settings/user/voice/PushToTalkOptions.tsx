@@ -200,7 +200,7 @@ export function PushToTalkOptions() {
             icon="blank"
             action={<Symbol>close</Symbol>}
             onClick={() => (voice.deafenKey = undefined)}
-            description="O botão de ensurdecer da call continua funcionando."
+            description="O botão de ensurdecer da chamada continua funcionando."
           >
             Tirar a tecla de ensurdecer
           </CategoryButton>

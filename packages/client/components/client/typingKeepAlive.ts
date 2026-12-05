@@ -1,4 +1,4 @@
-import type { Client } from "stoat.js";
+import type { Client } from "@stoat/lib";
 
 /**
  * How long someone stays on "is typing" after their last notice (the typing

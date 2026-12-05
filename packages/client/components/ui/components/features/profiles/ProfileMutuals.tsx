@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
+import { ServerMember, User } from "@stoat/lib";
 import { useQuery } from "@tanstack/solid-query";
-import { ServerMember, User } from "stoat.js";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -11,6 +11,7 @@ import { useModals } from "@revolt/modal";
 
 import { Avatar, Ripple, Text } from "../../design";
 
+import { keepMutual, keptMutual } from "./mutualCache";
 import { ProfileCard } from "./ProfileCard";
 import { section, sectionTitle } from "./sections";
 
@@ -19,38 +20,51 @@ const MOST_FACES = 5;
 
 function useMutuals(user: () => User) {
   const client = useClient();
-  return useQuery(() => ({
-    queryKey: ["mutual", user().id],
-    // Konkord: the card of the mouse shows it too; asked again only after
-    // a while, not every time the mouse stops on the person
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      if (user().self || user().bot) {
-        return {
-          users: [],
-          groups: [],
-        };
-      }
+  /** the ids Stoat's server gives, as people and groups of ours */
+  const resolve = (ids: { users: string[]; servers: string[] }) => {
+    const clnt = client();
+    return {
+      users: ids.users
+        .map((userId) => clnt.users.get(userId)!)
+        .filter((user) => user),
+      groups: [
+        ...ids.servers
+          .map((serverId) => clnt.servers.get(serverId)!)
+          .filter((server) => server),
+        ...clnt.channels.filter(
+          (channel) =>
+            channel.type === "Group" && channel.recipientIds.has(user().id),
+        ),
+      ],
+    };
+  };
+  return useQuery(() => {
+    const me = client().user?.id;
+    // Konkord: what Stoat said last time, kept on this device, shown
+    // at once (its server takes ~1.8 s), asked again behind it
+    const kept =
+      user().self || user().bot ? undefined : keptMutual(me, user().id);
+    return {
+      queryKey: ["mutual", user().id],
+      // Konkord: the card of the mouse shows it too; asked again only after
+      // a while, not every time the mouse stops on the person
+      staleTime: 5 * 60_000,
+      initialData: kept && resolve(kept),
+      initialDataUpdatedAt: kept?.at,
+      queryFn: async () => {
+        if (user().self || user().bot) {
+          return {
+            users: [],
+            groups: [],
+          };
+        }
 
-      const clnt = client();
-      const { users, servers } = await user().fetchMutual();
-
-      return {
-        users: users
-          .map((userId) => clnt.users.get(userId)!)
-          .filter((user) => user),
-        groups: [
-          ...servers
-            .map((serverId) => clnt.servers.get(serverId)!)
-            .filter((server) => server),
-          ...clnt.channels.filter(
-            (channel) =>
-              channel.type === "Group" && channel.recipientIds.has(user().id),
-          ),
-        ],
-      };
-    },
-  }));
+        const ids = await user().fetchMutual();
+        keepMutual(me, user().id, ids);
+        return resolve(ids);
+      },
+    };
+  });
 }
 
 /**

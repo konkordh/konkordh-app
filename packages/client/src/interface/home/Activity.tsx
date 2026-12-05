@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import type { Channel, User } from "stoat.js";
+import type { Channel, User } from "@stoat/lib";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -18,6 +18,7 @@ import {
   Chip,
   Cover,
   Face,
+  GameArt,
   GameIcon,
   Panel,
   Section,
@@ -281,33 +282,54 @@ export function ActiveNow() {
                   ? navigate(entry.call.channel.path)
                   : openModal({ type: "user_profile", user: entry.who! })
               }
+              data-active-now={entry.user}
             >
-              <Avatar size={40} src={entry.who!.animatedAvatarURL} />
-              <div class={css({ minWidth: 0, flexGrow: 1 })}>
-                <OverflowingText class={css({ fontWeight: 600 })}>
-                  {entry.who!.displayName}
-                </OverflowingText>
-                <Show when={entry.call}>
-                  {(call) => (
-                    <span class={callLineStyle} title={callLine(call())}>
-                      <Symbol size={16}>
-                        {call().streaming ? "tv" : "volume_up"}
-                      </Symbol>
-                      <OverflowingText>{callLine(call())}</OverflowingText>
-                    </span>
-                  )}
-                </Show>
-                <Show when={entry.played}>
-                  {(played) => (
-                    <OverflowingText class={dim}>
-                      {played().game.name} ·{" "}
-                      {playTime(Date.now() - played().since)}
-                    </OverflowingText>
-                  )}
-                </Show>
+              {/* Konkord: who on top, their game below with
+                  its time on a line of its own: on one line with the game's
+                  name, a long name pushed the time out of the card */}
+              <div class={activeRow}>
+                <Avatar
+                  size={40}
+                  src={entry.who!.animatedAvatarURL}
+                  fallback={entry.who!.displayName}
+                />
+                <div class={css({ minWidth: 0, flexGrow: 1 })}>
+                  <OverflowingText
+                    class={css({ fontWeight: 600 })}
+                    title={entry.who!.displayName}
+                  >
+                    {entry.who!.displayName}
+                  </OverflowingText>
+                  <Show when={entry.call}>
+                    {(call) => (
+                      <span class={callLineStyle} title={callLine(call())}>
+                        <Symbol size={16}>
+                          {call().streaming ? "tv" : "volume_up"}
+                        </Symbol>
+                        <OverflowingText>{callLine(call())}</OverflowingText>
+                      </span>
+                    )}
+                  </Show>
+                </div>
               </div>
               <Show when={entry.played}>
-                {(played) => <GameIcon game={played().game} size={40} />}
+                {(played) => (
+                  <div class={activeRow} data-active-game>
+                    <GameArt game={played().game} />
+                    <div class={css({ minWidth: 0, flexGrow: 1 })}>
+                      <OverflowingText
+                        class={css({ fontSize: "14px", fontWeight: 500 })}
+                        title={played().game.name}
+                      >
+                        {played().game.name}
+                      </OverflowingText>
+                      <span class={timeLine} data-active-time>
+                        <Symbol size={14}>schedule</Symbol>
+                        {playTime(Date.now() - played().since)}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </Show>
             </ActiveCard>
           )}
@@ -406,10 +428,16 @@ function FriendRow(props: {
           }
         >
           {(game) => (
-            <OverflowingText class={props.call ? dim : gameLine}>
-              {playingNow(game().game.name)} ·{" "}
-              {playTime(Date.now() - game().since)}
-            </OverflowingText>
+            // (the time never cut: only the game's name gives way)
+            <span
+              class={`${props.call ? dim : gameLine} ${nameAndTime}`}
+              title={game().game.name}
+            >
+              <OverflowingText>{playingNow(game().game.name)}</OverflowingText>
+              <span data-home-game-time>
+                · {playTime(Date.now() - game().since)}
+              </span>
+            </span>
           )}
         </Show>
       </div>
@@ -453,6 +481,13 @@ function FriendRow(props: {
 const gameLine = css({
   color: "var(--md-sys-color-primary)",
   fontSize: "13px",
+});
+
+const nameAndTime = css({
+  display: "flex",
+  gap: "4px",
+  minWidth: 0,
+  "& > :last-child": { flexShrink: 0, whiteSpace: "nowrap" },
 });
 
 const rowActions = css({
@@ -608,10 +643,26 @@ const fill = css({
   background: "var(--md-sys-color-primary)",
 });
 
+const activeRow = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "10px",
+  minWidth: 0,
+});
+
+const timeLine = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "4px",
+  fontSize: "13px",
+  whiteSpace: "nowrap",
+  color: "color-mix(in srgb, var(--md-sys-color-on-surface) 60%, transparent)",
+});
+
 const ActiveCard = styled("div", {
   base: {
     display: "flex",
-    alignItems: "center",
+    flexDirection: "column",
     gap: "10px",
     padding: "12px",
     marginBottom: "10px",

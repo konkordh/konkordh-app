@@ -14,7 +14,7 @@ import { Portal } from "solid-js/web";
 
 import { createResizeObserver } from "@solid-primitives/resize-observer";
 import { Track } from "livekit-client";
-import { Channel } from "stoat.js";
+import { Channel } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
 import { canFullscreen } from "@revolt/common/lib/browserSupport";
@@ -338,6 +338,21 @@ export function VoiceCallCardContext(props: { children: JSX.Element }) {
       });
   });
 
+  // Konkord: full screen the browser refused (only the page's own
+  // layout on): Escape leaves it too, as it does the browser's (it stayed
+  // until the button, and the small call card never came back)
+  const leaveOnEscape = (event: KeyboardEvent) => {
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      voice.layout() === "fullscreen" &&
+      !document.fullscreenElement
+    )
+      voice.resetLayout();
+  };
+  document.addEventListener("keydown", leaveOnEscape);
+  onCleanup(() => document.removeEventListener("keydown", leaveOnEscape));
+
   // Konkord: the Android app is portrait only; the call in full screen
   // (watching a live) may turn sideways. No-op outside the app
   createEffect(() =>
@@ -578,7 +593,7 @@ export function VoiceChannelCallCardMount(props: {
 
   // Konkord: in another call, the floating card is that call's; this
   // channel's page showed nothing, with no way to switch since a click on a
-  // voice channel only opens it. Its own preview ("Trocar para esta call")
+  // voice channel only opens it. Its own preview ("Trocar para esta chamada")
   const elsewhere = () => {
     const vc = voice.channel();
     return !!vc && vc.id !== props.channel.id && voice.showCard(props.channel);

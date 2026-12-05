@@ -18,11 +18,11 @@ export function MicCheckGate() {
       <Dialog
         show
         onClose={() => voice.finishMicCheck(false)}
-        title="Antes da primeira call: teste seu microfone"
+        title="Antes da primeira chamada: teste seu microfone"
         minWidth={420}
         actions={[
           { text: "Agora não", onClick: () => voice.finishMicCheck(true) },
-          { text: "Entrar na call", onClick: () => voice.finishMicCheck(true) },
+          { text: "Entrar na chamada", onClick: () => voice.finishMicCheck(true) },
         ]}
       >
         <MicCompare />

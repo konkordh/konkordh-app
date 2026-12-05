@@ -139,7 +139,7 @@ export function CallMembers(props: {
           use:floating={{
             tooltip: {
               placement: "top",
-              content: `Mais ${hidden()} na call (aparecem quando falam)`,
+              content: `Mais ${hidden()} na chamada (aparecem quando falam)`,
             },
           }}
         >

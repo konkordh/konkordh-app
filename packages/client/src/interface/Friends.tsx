@@ -2,8 +2,9 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
 import { useNavigate } from "@solidjs/router";
-import type { User } from "stoat.js";
+import type { User } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
+import { VirtualContainer } from "@minht11/solid-virtual-container";
 import { styled } from "styled-system/jsx";
 
 import { UserContextMenu } from "@revolt/app";

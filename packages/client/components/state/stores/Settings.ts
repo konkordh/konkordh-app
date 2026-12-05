@@ -10,6 +10,7 @@ import { State } from "..";
 import { AbstractStore } from ".";
 import { type CamerasSeen, camerasSeen } from "./camerasSeen";
 import { type HomeLayout, homeLayout } from "./homeLayout";
+import { type PeopleAudio, peopleAudio } from "./peopleAudio";
 
 /**
  * Possible notification permission states
@@ -122,6 +123,12 @@ interface SettingsDefinition {
    * Konkord: the people whose camera the viewer accepted (stores/camerasSeen.ts)
    */
   "konkord:cameras_seen": CamerasSeen;
+
+  /**
+   * Konkord: volume, mute and the like chosen for each person in calls
+   * (stores/peopleAudio.ts)
+   */
+  "konkord:people_audio": PeopleAudio;
 }
 
 /**
@@ -158,6 +165,7 @@ const EXPECTED_TYPES: { [K in keyof SettingsDefinition]: ValueType<K> } = {
   "konkord:camera_ask": "boolean",
   "konkord:cosmetics_hover_only": "boolean",
   "konkord:cameras_seen": camerasSeen,
+  "konkord:people_audio": peopleAudio,
 };
 
 /**
@@ -259,7 +267,8 @@ export class Settings extends AbstractStore<"settings", TypeSettings> {
   setValue<T extends keyof TypeSettings>(key: T, value: TypeSettings[T]) {
     // Konkord: a list replaces the old one; a store merge would keep the
     // people taken out of the accepted cameras
-    if (key === "konkord:cameras_seen")
+    // (and the choices per person: someone back to normal)
+    if (key === "konkord:cameras_seen" || key === "konkord:people_audio")
       this.set(key, reconcile((value ?? {}) as CamerasSeen) as never);
     else this.set(key, value);
   }

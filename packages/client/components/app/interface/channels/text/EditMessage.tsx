@@ -1,8 +1,8 @@
 import { Match, Switch } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
+import { Message } from "@stoat/lib";
 import { useMutation } from "@tanstack/solid-query";
-import { Message } from "stoat.js";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 

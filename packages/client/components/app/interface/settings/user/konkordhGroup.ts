@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 
-import { PublicChannelInvite } from "stoat.js";
+import { PublicChannelInvite } from "@stoat/lib";
 
 import { useClient } from "@revolt/client";
 import { useModals } from "@revolt/modal";

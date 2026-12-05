@@ -17,6 +17,23 @@ import { AbstractStore } from ".";
 export const KONKORD_ACCENT = "#8b5cf6";
 const LEGACY_ACCENT = "#5470ec";
 
+/**
+ * Konkord: the look of the login page
+ * and of an account the first time on a device, the "Estelar" preset (its
+ * card in the appearance settings uses this too). Light is one click away.
+ */
+export const STELLAR_LOOK = {
+  mode: "dark",
+  m3Accent: "#7c8cff",
+  m3Surface: "space",
+  stars: true,
+  backdrop: "glow",
+  backdropFrom: "#4f46e5",
+  backdropTo: "#7e22ce",
+  backdropAngle: 135,
+  backdropStrength: 22,
+} as const;
+
 export type TypeTheme = {
   /**
    * Base theme preset
@@ -203,22 +220,12 @@ export class Theme extends AbstractStore<"theme", TypeTheme> {
   default(): TypeTheme {
     return {
       preset: "you",
-      mode: "system",
-
-      // Konkord: the symbol's violet
-      m3Accent: KONKORD_ACCENT,
       m3Contrast: 0.0,
       m3Variant: "tonal_spot",
-      m3Surface: "default",
-
       surfaceTint: null,
       textColour: null,
-      backdrop: "none",
-      backdropFrom: "#7c3aed",
-      backdropTo: "#0ea5e9",
-      backdropAngle: 135,
-      backdropStrength: 35,
-      stars: false,
+      // Konkord: Estelar
+      ...STELLAR_LOOK,
       roundness: 1,
 
       interfaceFont: "Inter",
@@ -236,6 +243,16 @@ export class Theme extends AbstractStore<"theme", TypeTheme> {
    */
   clean(input: Partial<TypeTheme>): TypeTheme {
     const data: TypeTheme = this.default();
+
+    // Konkord: saved before the night blue and the gradients existed (mode
+    // and accent only): it stays the plain look it was, not Estelar
+    if (input.m3Surface === undefined && input.backdrop === undefined)
+      Object.assign(data, {
+        mode: "system",
+        m3Accent: KONKORD_ACCENT,
+        m3Surface: "default",
+        backdrop: "none",
+      });
 
     if (["light", "dark", "system"].includes(input.mode!)) {
       data.mode = input.mode!;
@@ -507,7 +524,7 @@ export class Theme extends AbstractStore<"theme", TypeTheme> {
       backdropTo: defaults.backdropTo,
       backdropAngle: defaults.backdropAngle,
       backdropStrength: defaults.backdropStrength,
-      stars: false,
+      stars: defaults.stars,
     });
   }
 

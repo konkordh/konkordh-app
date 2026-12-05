@@ -27,8 +27,14 @@ export type HealthSample = {
   decodeTime?: number;
 };
 
-export async function healthSample(pc: RTCPeerConnection) {
-  const report = await pc.getStats();
+/**
+ * @param source the direct link, or the receiver of a stream through Stoat's
+ * voice server (stoatBackup.ts)
+ */
+export async function healthSample(source: {
+  getStats(): Promise<RTCStatsReport>;
+}) {
+  const report = await source.getStats();
   const sample: HealthSample = {
     at: performance.now(),
     frames: 0,
@@ -147,6 +153,8 @@ export type SendTick = {
   captureFps?: number;
   targetFps?: number;
   frames?: string;
+  /** Konkord: the most this stream may send, bps (70 % of the upload measured) */
+  budget?: number;
   /**
    * viewers told "the stream is full" since the last look: their place taken
    * away (cut) or none free when they asked; how many watched, the places
@@ -201,6 +209,14 @@ export function sendSummary(ticks: SendTick[]) {
     )}`,
     `restarts ${sum((tick) => tick.restarts)}`,
     `kbps ${range(average(ticks.map((tick) => tick.bitrate)) / 1000, [100, 500, 2000, 6000])}`,
+    // Konkord: the streamer's upload budget, to tell a small picture
+    // from a weak upload after the stream (here: the
+    // report is cut at 200 characters)
+    ...(ticks.some((tick) => tick.budget !== undefined)
+      ? [
+          `budget ${range(Math.min(...ticks.flatMap((tick) => (tick.budget === undefined ? [] : [tick.budget]))) / 1e6, [2, 5, 10, 20, 50], "Mbps")}`,
+        ]
+      : []),
     // the longest the picture stood still at the source: at the capture (a
     // still screen too) and out of the encoder
     ...(ticks.some((tick) => tick.captureGap !== undefined)

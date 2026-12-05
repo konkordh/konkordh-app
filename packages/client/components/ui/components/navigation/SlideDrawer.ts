@@ -183,7 +183,13 @@ export class SlideDrawer {
           ? t.scrollStart! > 0
           : t.scrollStart! < scroller.scrollWidth - scroller.clientWidth - 1);
 
-    if (!trig && Math.abs(dy) > CANCEL_Y) {
+    // Ignore swipes that can't move the pane, or they'd flip the theme colour
+    const blocked = (dx > 0 && this.ofs === 0) || (dx < 0 && this.ofs === max);
+
+    if (
+      !trig &&
+      (Math.abs(dy) > CANCEL_Y || (Math.abs(dx) > TRIG_X && blocked))
+    ) {
       this.endTouch();
     } else if (canScroll && Math.abs(dx) > TRIG_X) {
       this.endTouch();

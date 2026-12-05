@@ -8,9 +8,12 @@ import {
   onMount,
 } from "solid-js";
 
+import { css } from "styled-system/css";
+
 import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { type VipOrder, type VipPlan, konkordVoice } from "@revolt/rtc";
+import { checkDirect, vipFit } from "@revolt/rtc/internetCheck";
 import { CategoryButton, Column, Text } from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
@@ -54,6 +57,22 @@ export function Vip() {
   const lastRefund = () => orders().some((order) => order.refundLast);
   /** Mercado Pago's page of the order just made, should it not have opened */
   const [payLink, setPayLink] = createSignal<string>();
+  // Konkord: no relay server: VIP is bought only after this
+  // internet passed the check (internetCheck.ts vipFit)
+  const [checkStep, setCheckStep] = createSignal<string>();
+  const [fit, setFit] = createSignal<ReturnType<typeof vipFit>>();
+
+  async function checkFirst() {
+    if (checkStep()) return;
+    setFit();
+    try {
+      setFit(vipFit(await checkDirect(setCheckStep)));
+    } catch {
+      setFit({ ok: false, why: "Não deu para testar agora. Tente de novo." });
+    } finally {
+      setCheckStep();
+    }
+  }
   let alive = true;
   onCleanup(() => {
     alive = false;
@@ -109,8 +128,11 @@ export function Vip() {
     ),
   );
 
+  // (someone already VIP renews without the check: it worked for them)
+  const mayBuy = () => until() > Date.now() || !!fit()?.ok;
+
   async function buy(plan: VipPlan) {
-    if (busy()) return;
+    if (busy() || !mayBuy()) return;
     setError();
     setPayLink();
     setBusy(true);
@@ -232,7 +254,9 @@ export function Vip() {
         <CategoryButton
           icon={<Symbol size={22}>speed</Symbol>}
           description={
-            <Trans>Smooth games and videos: twice the frames of 30 FPS.</Trans>
+            <Trans>
+              Smooth games and videos: 60 frames a second instead of 30.
+            </Trans>
           }
         >
           <Trans>Stream at 60 FPS</Trans>
@@ -254,11 +278,44 @@ export function Vip() {
           <Trans>Get VIP</Trans>
         </Text>
         <CategoryButton.Group>
+          <div
+            class={!fit() && !checkStep() && !mayBuy() ? blinking : undefined}
+          >
+            <CategoryButton
+              icon={
+                <Show
+                  when={!checkStep()}
+                  fallback={<span class={spinning} aria-hidden="true" />}
+                >
+                  <Symbol size={22}>
+                    {fit()
+                      ? fit()!.ok
+                        ? "check_circle"
+                        : "block"
+                      : "network_check"}
+                  </Symbol>
+                </Show>
+              }
+              disabled={!!checkStep()}
+              onClick={() => void checkFirst()}
+              action="chevron"
+              data-vip-check
+              description={
+                fit()?.why ??
+                "A live do VIP vai direto do seu computador para os amigos: a compra abre quando a sua internet faz essa ligação direta. Leva uns segundos."
+              }
+            >
+              {checkStep() ??
+                (fit()
+                  ? "Testar de novo"
+                  : "Antes de comprar: teste sua internet")}
+            </CategoryButton>
+          </div>
           <For each={plans()}>
             {(plan) => (
               <CategoryButton
                 icon={<Symbol size={22}>shopping_cart</Symbol>}
-                disabled={busy()}
+                disabled={busy() || !mayBuy()}
                 onClick={() => void buy(plan)}
                 action="chevron"
                 description={
@@ -325,7 +382,10 @@ export function Vip() {
             You pay on Mercado Pago's page: Konkordh never sees your card or
             bank details. Buying again adds the days to the ones you have.
             Changed your mind before sharing your screen with it? Ask for a
-            refund within 7 days.
+            refund within 7 days, with the button under Your purchases.
+            Refunds are for up to 2 purchases per account: after the second,
+            the account can't buy any more, as repeated refunds go against
+            the terms.
           </Trans>{" "}
           <a
             href="https://konkordh.com/termos-vip.html"
@@ -489,3 +549,25 @@ export function Vip() {
     </Column>
   );
 }
+
+/** Konkord: the check before buying, blinking until it is run */
+const blinking = css({
+  display: "contents",
+  "& > *": {
+    animation: "konkord-attention 1.6s ease-in-out infinite",
+  },
+  "@media (prefers-reduced-motion: reduce)": {
+    "& > *": { animation: "none" },
+  },
+});
+
+/** Konkord: a ring turning while the check runs */
+const spinning = css({
+  display: "block",
+  width: "20px",
+  height: "20px",
+  borderRadius: "50%",
+  border: "2.5px solid currentColor",
+  borderTopColor: "transparent",
+  animation: "konkord-spin 0.9s linear infinite",
+});
