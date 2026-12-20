@@ -812,6 +812,10 @@ msgstr "Back to categories"
 msgid "Back to the call"
 msgstr "Back to the call"
 
+#: components/ui/components/features/voice/callCard/VoiceCallCardActions.tsx
+msgid "Back to the call (or double-click the window)"
+msgstr "Back to the call (or double-click the window)"
+
 #: components/app/interface/settings/user/appearance/ThemePresets.tsx
 msgid "Back to the default colours and background"
 msgstr "Back to the default colours and background"
@@ -1463,6 +1467,14 @@ msgstr "Conversations"
 #: components/app/menus/MessageContextMenu.tsx
 msgid "Copied file to clipboard"
 msgstr "Copied file to clipboard"
+
+#: components/app/menus/MessageContextMenu.tsx
+msgid "Copy image"
+msgstr "Copy image"
+
+#: components/app/menus/MessageContextMenu.tsx
+msgid "Copied image to clipboard"
+msgstr "Copied image to clipboard"
 
 #: components/ui/components/features/profiles/ProfileBanner.tsx
 msgid "Copied!"
@@ -4699,10 +4711,6 @@ msgstr "See the preview"
 #~ msgid "See what we're currently working on."
 #~ msgstr "See what we're currently working on."
 
-#: src/interface/home/Activity.tsx
-msgid "See who played"
-msgstr "See who played"
-
 #: components/ui/components/features/messaging/elements/SystemMessage.tsx
 msgid "See you later, <0/> 👋"
 msgstr "See you later, <0/> 👋"
@@ -5105,6 +5113,10 @@ msgstr "Start the call"
 #: components/app/interface/settings/user/Native.tsx
 msgid "Start with Computer"
 msgstr "Start with Computer"
+
+#: components/client/NotificationsWorker.tsx
+msgid "Started a call"
+msgstr "Started a call"
 
 #: components/ui/components/features/voice/games/GameNotices.tsx
 msgid "started Minesweeper"

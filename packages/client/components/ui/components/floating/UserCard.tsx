@@ -146,6 +146,11 @@ export function UserCardContent(
         class={cx(shell, tint().class)}
         style={{ ...tint().style, "border-radius": corners() }}
         data-rainbow={tint()["data-rainbow"]}
+        // Konkord: in light mode its effect, frame and decoration
+        // play only while the pointer is on the card (ui/styles.css). Not the
+        // card of the mouse: it lets the pointer through and is only there
+        // while the mouse is on the person (it never played)
+        data-cosmetic-card={props.preview ? undefined : ""}
       >
         <div
           use:invisibleScrollable={{ class: base() }}
@@ -167,6 +172,7 @@ export function UserCardContent(
               member={props.member}
               bannerUrl={bannerUrl()}
               bannerPreviewUrl={bannerPreviewOf(query.data)}
+              playing={props.preview}
               onClick={props.preview ? undefined : props.openFull}
               actions={
                 props.preview ? undefined : (

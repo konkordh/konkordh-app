@@ -58,6 +58,8 @@ export type Events = {
   connecting: [];
   disconnected: [];
   ready: [];
+  /** Konkord: what is unread came after the app had opened without it */
+  unreadsLate: [];
   logout: [];
 
   policyChanges: [

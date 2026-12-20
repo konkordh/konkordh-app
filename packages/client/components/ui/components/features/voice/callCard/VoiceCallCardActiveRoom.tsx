@@ -15,6 +15,7 @@ import {
   TrackLoop,
   TrackReferenceOrPlaceholder,
 } from "solid-livekit-components";
+import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
 import { useDevice } from "@revolt/common";
@@ -40,9 +41,12 @@ import {
   type CrowdLevel,
   bestTileWidth,
   CROWD_MEMBERS_ROW,
-  CROWD_TILE_FLOOR,
   crowdLevel,
+  focusPlace,
+  SIDE_MEMBERS_WIDTH,
+  SIDE_VIDEO_WIDTH,
   testTiles,
+  tileFloor,
 } from "./crowd";
 import { FallbackBanner } from "./FallbackBanner";
 import { createFlipGuard } from "./flipGuard";
@@ -86,10 +90,11 @@ export function VoiceCallCardActiveRoom() {
   const [idle, setIdle] = createSignal(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let overControls = false;
+  let overStreamButtons = false;
   const wake = () => {
     setIdle(false);
     clearTimeout(idleTimer);
-    if (fullscreen() && !overControls)
+    if (fullscreen() && !overControls && !overStreamButtons)
       idleTimer = setTimeout(() => setIdle(true), FULLSCREEN_IDLE_MS);
   };
   createEffect(
@@ -114,11 +119,19 @@ export function VoiceCallCardActiveRoom() {
       data-call-idle={resting() ? "" : undefined}
       onMouseMove={(event) => {
         if (!fullscreen() || !outer) return;
+        // (the stream's own buttons: the bar around them lets the pointer by)
+        overStreamButtons = !!(event.target as Element).closest(
+          "[data-stream-actions]",
+        );
         wake();
         setNearTop(event.clientY - outer.getBoundingClientRect().top < 80);
       }}
       onPointerDown={() => fullscreen() && wake()}
-      onMouseLeave={() => setNearTop(false)}
+      onMouseLeave={() => {
+        setNearTop(false);
+        overStreamButtons = false;
+        wake();
+      }}
     >
       <Show when={fullscreen()}>
         <ExitFullscreen visible={nearTop()}>
@@ -131,7 +144,7 @@ export function VoiceCallCardActiveRoom() {
           </CallButton>
         </ExitFullscreen>
       </Show>
-      <View collapsed={collapsed()}>
+      <View collapsed={collapsed()} data-call-view>
         {/* Konkord: the games screen takes the place of the participants */}
         <Show
           when={callGames.open() && voice.callChatAvailable()}
@@ -150,8 +163,8 @@ export function VoiceCallCardActiveRoom() {
         <Show when={!voice.onFallback() && voice.stoatUnheard()}>
           <StoatUnheard role="status">
             <Symbol size={20}>call_split</Symbol>
-            Quem está no app do Stoat ainda não te ouve: conectando com a chamada
-            de lá…
+            Quem está no app do Stoat ainda não te ouve: conectando com a
+            chamada de lá…
           </StoatUnheard>
         </Show>
         <PanelAnchor>
@@ -441,6 +454,70 @@ function Participants() {
             .map((t) => t.participant)
         : [];
 
+  // Konkord: with a stream focused in a wide window, the
+  // people's pictures (and the other video, when that pays) go in a column
+  // beside it instead of below, so the stream comes out bigger
+  const place = createMemo(() => {
+    const { width, height } = box();
+    return voice.focusId() && voice.showBar()
+      ? focusPlace({
+          width,
+          height,
+          gap: gap(),
+          strip: stripTracks().length + gameIds().length,
+          members: members().length,
+        })
+      : ({ strip: "below", members: "below" } as const);
+  });
+  const stripBeside = () =>
+    place().strip === "beside" && stripTracks().length + gameIds().length > 0;
+  const membersBeside = () =>
+    place().members === "beside" && members().length > 0;
+  const beside = () => stripBeside() || membersBeside();
+  // Konkord: with a stream focused, the people's pictures go
+  // in the strip's row below, next to the other video (your own stream's
+  // preview), instead of a row of their own
+  const membersInStrip = () =>
+    !!voice.focusId() &&
+    voice.showBar() &&
+    !stripBeside() &&
+    !membersBeside() &&
+    members().length > 0 &&
+    stripTracks().length + gameIds().length > 0;
+
+  /** The other video's tiles (in the strip below, or in the column beside) */
+  const stripTiles = () => (
+    <>
+      <TrackLoop tracks={stripTracks}>
+        {() => <ParticipantTile voiceOnStream={crowd() > 0} />}
+      </TrackLoop>
+      <For each={gameIds()}>
+        {(id) => (
+          <Show when={callGames.games()[id]}>
+            {(game) => (
+              <GameTile
+                game={game()}
+                class={
+                  tile({ fullscreen: voice.layout() === "fullscreen" }) +
+                  " vc_tile"
+                }
+              />
+            )}
+          </Show>
+        )}
+      </For>
+      <For each={Array(testTrackCount)}>
+        {() => (
+          <div
+            class={
+              tile({ fullscreen: voice.layout() === "fullscreen" }) + " vc_tile"
+            }
+          />
+        )}
+      </For>
+    </>
+  );
+
   // Konkord: as many columns as make the tiles biggest (4 people on a wide
   // screen: 2 above, 2 below, instead of 4 small ones in a row)
   const tileWidth = () => {
@@ -459,9 +536,10 @@ function Participants() {
       height - (crowd() === 2 ? CROWD_MEMBERS_ROW : 0),
       gap(),
     );
-    // a crowded grid fits its tiles instead of scrolling: smaller floor
-    const floor = crowd() ? `${CROWD_TILE_FLOOR}px` : TILE_MIN_WIDTH;
-    return `max(${floor}, ${Math.floor(best) - 2}px)`;
+    // a crowded grid fits its tiles instead of scrolling: smaller floor (and
+    // on a phone two always side by side, see tileFloor)
+    const floor = tileFloor(width, gap(), !!crowd());
+    return `max(${floor}px, ${Math.floor(best) - 2}px)`;
   };
 
   // Clear out any focus when the track that was focused is no longer available.
@@ -483,7 +561,30 @@ function Participants() {
   return (
     <Call ref={callRef} class={voice.focusId() ? "" : scrollableStyles()}>
       <InRoom>
-        <FocusedParticipant />
+        <Show when={voice.focusId()}>
+          <FocusRow>
+            <FocusColumn>
+              <FocusedParticipant />
+            </FocusColumn>
+            <Show when={beside()}>
+              <Side
+                data-call-side
+                style={{
+                  width: `${stripBeside() ? SIDE_VIDEO_WIDTH : SIDE_MEMBERS_WIDTH}px`,
+                }}
+              >
+                <Show when={stripBeside()}>
+                  <SideStrip class={scrollableStyles({ direction: "y" })}>
+                    {stripTiles()}
+                  </SideStrip>
+                </Show>
+                <Show when={membersBeside()}>
+                  <CallMembers members={members()} vertical />
+                </Show>
+              </Side>
+            </Show>
+          </FocusRow>
+        </Show>
         <Show
           when={
             voice.focusId() &&
@@ -503,66 +604,63 @@ function Participants() {
                   },
                 }}
               >
+                {/* Konkord: everything beside the stream: the arrow says so */}
                 <Show
                   when={voice.showBar()}
-                  fallback={<Symbol>keyboard_arrow_up</Symbol>}
+                  fallback={
+                    <Symbol>
+                      {stripBeside() ||
+                      (membersBeside() && !stripTracks().length)
+                        ? "keyboard_arrow_left"
+                        : "keyboard_arrow_up"}
+                    </Symbol>
+                  }
                 >
-                  <Symbol>keyboard_arrow_down</Symbol>
+                  <Symbol>
+                    {stripBeside() || (membersBeside() && !stripTracks().length)
+                      ? "keyboard_arrow_right"
+                      : "keyboard_arrow_down"}
+                  </Symbol>
                 </Show>
               </IconButton>
             </div>
           </ShowBarButtonHolder>
         </Show>
-        <Grid
-          focus={!!voice.focusId()}
-          show={
-            voice.showBar() &&
-            (!voice.focusId() ||
-              stripTracks().length > 0 ||
-              gameIds().length > 0)
-          }
-          class={voice.focusId() ? scrollableStyles({ direction: "x" }) : ""}
-          style={{
-            "--vc-tile-width": tileWidth(),
-            ...(crowd() === 2
-              ? {
-                  "min-height": `calc(100% - ${CROWD_MEMBERS_ROW}px - var(--gap-sm))`,
-                }
-              : {}),
-          }}
-        >
-          <TrackLoop tracks={stripTracks}>
-            {() => <ParticipantTile voiceOnStream={crowd() > 0} />}
-          </TrackLoop>
-          <For each={gameIds()}>
-            {(id) => (
-              <Show when={callGames.games()[id]}>
-                {(game) => (
-                  <GameTile
-                    game={game()}
-                    class={
-                      tile({ fullscreen: voice.layout() === "fullscreen" }) +
-                      " vc_tile"
-                    }
-                  />
-                )}
-              </Show>
-            )}
-          </For>
-          <For each={Array(testTrackCount)}>
-            {() => (
-              <div
-                class={
-                  tile({ fullscreen: voice.layout() === "fullscreen" }) +
-                  " vc_tile"
-                }
-              />
-            )}
-          </For>
-        </Grid>
+        <div class={membersInStrip() ? bottomRow : asItWas}>
+          <Grid
+            focus={!!voice.focusId()}
+            show={
+              voice.showBar() &&
+              !stripBeside() &&
+              (!voice.focusId() ||
+                stripTracks().length > 0 ||
+                gameIds().length > 0)
+            }
+            class={voice.focusId() ? scrollableStyles({ direction: "x" }) : ""}
+            style={{
+              "--vc-tile-width": tileWidth(),
+              ...(membersInStrip() ? { height: "100%", flex: "1 1 0" } : {}),
+              ...(crowd() === 2
+                ? {
+                    "min-height": `calc(100% - ${CROWD_MEMBERS_ROW}px - var(--gap-sm))`,
+                  }
+                : {}),
+            }}
+          >
+            {/* the same tiles never twice: beside, the strip is empty */}
+            <Show when={!stripBeside()}>{stripTiles()}</Show>
+          </Grid>
+          <Show when={membersInStrip()}>
+            <div class={stripMembers}>
+              <CallMembers members={members()} fitHeight />
+            </div>
+          </Show>
+        </div>
         <Show
           when={
             (voice.focusId() ? voice.showBar() : crowd() === 2) &&
+            !membersBeside() &&
+            !membersInStrip() &&
             members().length
           }
         >
@@ -858,6 +956,76 @@ const Grid = styled("div", {
       false: {
         height: 0,
       },
+    },
+  },
+});
+
+/** Konkord: the strip below a focused stream with the people's pictures */
+const bottomRow = css({
+  display: "flex",
+  gap: "var(--gap-md)",
+  flexShrink: 0,
+  height: `max(20%, ${TILE_MIN_FOCUS_HEIGHT})`,
+  minHeight: 0,
+});
+/** (no box of its own: the strip and the pictures as they always were) */
+const asItWas = css({ display: "contents" });
+/** the pictures' half of that row, centred in its height (the pictures' row
+ * spans the half's width: their size comes from that width, not their own) */
+const stripMembers = css({
+  flex: "1 1 0",
+  minWidth: 0,
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+});
+
+/** Konkord: the focused stream and the column beside it */
+const FocusRow = styled("div", {
+  base: {
+    display: "flex",
+    gap: "var(--gap-md)",
+    height: 0,
+    flexGrow: 1,
+    minHeight: 0,
+  },
+});
+
+/** Konkord: where the focused stream sits (as it did on the call itself) */
+const FocusColumn = styled("div", {
+  base: {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    minWidth: 0,
+  },
+});
+
+/** Konkord: the column beside a focused stream: other video, then people */
+const Side = styled("div", {
+  base: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "var(--gap-md)",
+    flexShrink: 0,
+    minHeight: 0,
+  },
+});
+
+const SideStrip = styled("div", {
+  base: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "var(--gap-md)",
+    // half the side with the people's column, all of it alone
+    flex: "1 1 0",
+    minHeight: 0,
+    width: "100%",
+    "& .vc_tile": {
+      width: "100%",
+      maxWidth: "none",
+      flexShrink: 0,
     },
   },
 });

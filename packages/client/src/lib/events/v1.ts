@@ -26,6 +26,8 @@ import { ServerRole } from "../classes/ServerRole.js";
 import { VoiceParticipant } from "../classes/VoiceParticipant.js";
 import { hydrate } from "../hydration/index.js";
 
+import { ConnectionState } from "./EventClient.js";
+
 /**
  * Version 1 of the events protocol
  */
@@ -367,7 +369,14 @@ export async function handleEvent(
       client.emit("entitlementsUpdate", client.entitlements());
 
       if (client.options.syncUnreads) {
-        await client.channelUnreads.sync();
+        const current = await client.channelUnreads.syncForOpening();
+        // Konkord: the connection dropped while waiting: the next one opens
+        if (
+          !current ||
+          client.disposed ||
+          client.events.state() !== ConnectionState.Connected
+        )
+          return;
       }
 
       setReady(true);

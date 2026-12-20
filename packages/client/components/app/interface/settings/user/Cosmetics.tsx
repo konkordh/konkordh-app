@@ -30,7 +30,7 @@ import {
   konkordVoice,
   setWorn,
 } from "@revolt/rtc";
-import { CARD_COLORS } from "@revolt/rtc/cosmeticItems";
+import { CARD_COLORS, smallDecoration } from "@revolt/rtc/cosmeticItems";
 import { Avatar, Column, Text } from "@revolt/ui";
 import {
   Nameplate,
@@ -196,7 +196,7 @@ function PieceArt(props: {
     <Switch
       fallback={
         <Avatar
-          size={props.small ? 44 : 68}
+          size={props.small ? 44 : TILE_PHOTO}
           src={props.photo}
           fallback={props.who}
           decoration={props.item}
@@ -225,6 +225,9 @@ function PieceArt(props: {
   );
 }
 
+/** the photo's size in a tile of the list */
+const TILE_PHOTO = 68;
+
 /** a piece in the list, wearing itself: still, playing under the pointer */
 function PieceTile(props: {
   item: CosmeticItem;
@@ -237,17 +240,44 @@ function PieceTile(props: {
   who?: string;
   onPick: () => void;
 }) {
-  const { hot, enter, leave } = useHot(() => props.item.file);
+  // (the picture the tile will draw: the small copy where it has one. The
+  // full one fetched first, then the small one drawn: two downloads for a
+  // hover)
+  const { hot, enter, leave } = useHot(
+    () =>
+      (props.item.slot === "decoration"
+        ? smallDecoration(props.item, TILE_PHOTO)
+        : props.item.small) ?? props.item.file,
+  );
   /** what is drawn: the piece, or (not under the pointer) only its still */
   const art = (): CosmeticItem =>
-    hot() ? props.item : { ...props.item, file: props.item.still };
+    hot()
+      ? props.item
+      : { ...props.item, file: props.item.still, small: undefined };
   const parts = () => nameParts(props.item.name);
   // (a tile turned off under the pointer is never told the pointer left)
   createEffect(() => {
     if (props.busy) leave();
   });
+  // Konkord: a piece's picture comes when it nears the screen
+  const [near, setNear] = createSignal(false);
+  let button!: HTMLButtonElement;
+  onMount(() => {
+    if (typeof IntersectionObserver === "undefined") return setNear(true);
+    const seen = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setNear(true);
+        seen.disconnect();
+      },
+      { rootMargin: "400px" },
+    );
+    seen.observe(button);
+    onCleanup(() => seen.disconnect());
+  });
   return (
     <button
+      ref={button}
       type="button"
       class={tile}
       classList={{ [tileOn]: props.selected, [tileMine]: props.item.usable }}
@@ -263,12 +293,14 @@ function PieceTile(props: {
       onClick={() => props.onPick()}
     >
       <span class={tileArt}>
-        <PieceArt
-          item={art()}
-          animate={hot()}
-          photo={props.photo}
-          who={props.who}
-        />
+        <Show when={near()}>
+          <PieceArt
+            item={art()}
+            animate={hot()}
+            photo={props.photo}
+            who={props.who}
+          />
+        </Show>
       </span>
       <span class={tileText}>
         <Show when={parts()[0]}>
@@ -367,7 +399,7 @@ function OfferArt(props: {
             onClick={() => props.onPick(one.id, one.piece.id)}
           >
             <PieceArt
-              item={{ ...one.piece, file: one.piece.still }}
+              item={{ ...one.piece, file: one.piece.still, small: undefined }}
               photo={props.photo}
               who={props.who}
               small
@@ -763,12 +795,12 @@ export function Cosmetics() {
         .map((end) => {
           const what = end.what ?? "a compra";
           return end.status === "paid"
-            ? `Compra confirmada: ${what}. Já é seu: escolha e clique em Salvar. Suas compras ficam em Configurações → VIP.`
+            ? `Compra confirmada: ${what}. Já é seu: escolha e clique em Salvar. Suas compras ficam em Configurações → Apoiador.`
             : end.status === "expired" || end.status === "failed"
               ? `O pagamento de ${what} não foi concluído. Pode tentar de novo.`
               : end.status === "unknown"
-                ? `Não deu para confirmar o pagamento de ${what} agora. Veja em Configurações → VIP em alguns minutos.`
-                : `A compra de ${what} não foi confirmada. Veja em Configurações → VIP ou fale com a gente no #ajuda do grupo Konkordh.`;
+                ? `Não deu para confirmar o pagamento de ${what} agora. Veja em Configurações → Apoiador em alguns minutos.`
+                : `A compra de ${what} não foi confirmada. Veja em Configurações → Apoiador ou fale com a gente no #ajuda do grupo Konkordh.`;
         })
         .join(" "),
     );
@@ -1244,8 +1276,8 @@ export function Cosmetics() {
           </Show>
           <span class={packInfo}>
             Pagamento pelo Mercado Pago. Fica na sua conta. Arrependimento em
-            até 7 dias: em Configurações → VIP (antes de usar) ou no #ajuda do
-            grupo Konkordh.
+            até 7 dias: em Configurações → Apoiador (antes de usar) ou no #ajuda
+            do grupo Konkordh.
           </span>
         </div>
       </Show>
@@ -1477,7 +1509,11 @@ export function Cosmetics() {
                                 title={piece.name}
                               >
                                 <PieceArt
-                                  item={{ ...piece, file: piece.still }}
+                                  item={{
+                                    ...piece,
+                                    file: piece.still,
+                                    small: undefined,
+                                  }}
                                   photo={me()?.avatarURL}
                                   who={myName()}
                                   small
@@ -1546,11 +1582,11 @@ export function Cosmetics() {
               )}
             </For>
           </div>
-          <Show when={discount()}>
+          {/* (the Apoiador's discount is a surprise: told
+              only to who has it) */}
+          <Show when={discount() && discounted()}>
             <span class={packInfo} data-shop-vip-note>
-              {discounted()
-                ? `Você é VIP: ${discount()} % de desconto em tudo da loja, já nos preços acima.`
-                : `Quem é VIP paga ${discount()} % a menos em tudo da loja.`}
+              {`Você é Apoiador: ${discount()} % de desconto em tudo da loja, já nos preços acima.`}
             </span>
           </Show>
         </Column>

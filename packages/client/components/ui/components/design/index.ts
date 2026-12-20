@@ -25,7 +25,7 @@
  * - Tooltips
  */
 
-export { Avatar } from "./Avatar";
+export { Avatar, PhotosOnHover } from "./Avatar";
 export { Badge } from "./Badge";
 export { Button } from "./Button";
 export { type CategorySelectOption, CategoryButton } from "./CategoryButton";
@@ -42,9 +42,9 @@ export {
   CropSizeError,
   ImageCropper,
 } from "./ImageCropper";
+export { KonkordMark } from "./KonkordMark";
 export { List } from "./List";
 export { CircularProgress } from "./LoadingProgress";
-export { KonkordMark } from "./KonkordMark";
 export { LoadingScreen, setLoadingScreenBar } from "./LoadingScreen";
 export { MenuItem } from "./Menu";
 export { MenuButton } from "./MenuButton";

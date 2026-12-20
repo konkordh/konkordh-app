@@ -186,7 +186,11 @@ export const HomeSidebar = (props: Props) => {
           <MenuButton
             size="normal"
             attention="normal"
-            icon={<Symbol color="#f5c542">workspace_premium</Symbol>}
+            icon={
+              <Symbol fill color="#f5c542">
+                star
+              </Symbol>
+            }
             onClick={() =>
               openModal({
                 type: "settings",
@@ -195,9 +199,7 @@ export const HomeSidebar = (props: Props) => {
               })
             }
           >
-            <ButtonTitle data-shop-link="vip">
-              <Trans>VIP</Trans>
-            </ButtonTitle>
+            <ButtonTitle data-shop-link="vip">Apoiador</ButtonTitle>
           </MenuButton>
 
           <Category>

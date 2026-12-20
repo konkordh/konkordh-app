@@ -74,8 +74,8 @@ export default {
     getEnv("VITE_RNNOISE_WORKLET_CDN_URL") ||
     `${typeof location === "undefined" ? "" : location.origin}/rnnoise/`,
   /**
-   * Konkord: DPDFNet2 asset host, a folder serving dpdfnet2_48khz_hr.onnx and
-   * onnxruntime-web's ort-wasm-simd-threaded.wasm. Blank uses Hugging Face and jsDelivr.
+   * Konkord: DPDFNet2 asset host, a folder serving dpdfnet2_48khz_hr-1.bin (made
+   * by a test script). Blank: /dpdfnet/ of the site itself.
    */
   DPDFNET_ASSETS_URL: getEnv("VITE_DPDFNET_ASSETS_URL"),
   /**

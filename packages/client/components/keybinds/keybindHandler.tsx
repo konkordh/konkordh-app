@@ -12,6 +12,7 @@ import {
   resolveKeybind,
 } from "./keybindActions";
 import { DEFAULT_MAC_SEQUENCES, DEFAULT_SEQUENCES } from "./keybindSequences";
+import { onTabKey } from "./tabKey";
 
 type KeybindContext = {
   createKeybind: (keybind: KeybindAction, callback: () => void) => void;
@@ -74,9 +75,12 @@ export function KeybindContext(props: { children: JSXElement }) {
   }
 
   document.body.addEventListener("keydown", onKeyDown);
+  // Konkord: last of all, for whoever handles Tab itself to go first
+  window.addEventListener("keydown", onTabKey);
 
   onCleanup(() => {
     document.body.removeEventListener("keydown", onKeyDown);
+    window.removeEventListener("keydown", onTabKey);
   });
 
   return (

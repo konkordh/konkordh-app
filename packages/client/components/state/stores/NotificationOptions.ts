@@ -47,6 +47,16 @@ export function defaultForServer(server: {
   return members > 0 && members <= SMALL_SERVER ? "all" : DEFAULT_SERVER_STATE;
 }
 
+/**
+ * Konkord: channels muted for everyone, for good, whatever each person set.
+ * The saguão of the Konkordh group only gets "X joined" lines.
+ */
+const ALWAYS_MUTED = new Set(["01M6GTDKQBBGHDB7XM44K430WZ"]);
+
+/** whether this channel is muted for everyone, for good */
+export const alwaysMuted = (channelId?: string) =>
+  !!channelId && ALWAYS_MUTED.has(channelId);
+
 export interface MuteState {
   until?: number;
 }
@@ -269,7 +279,8 @@ export class NotificationOptions extends AbstractSyncedStore<
    * @param channel Channel
    * @returns Current state
    */
-  getChannelMute(channel: Channel) {
+  getChannelMute(channel: Channel): MuteState | undefined {
+    if (alwaysMuted(channel.id)) return {};
     return this.get().channel_mutes[channel.id];
   }
 
@@ -281,7 +292,7 @@ export class NotificationOptions extends AbstractSyncedStore<
   isMuted(target?: Channel | Server): boolean {
     let value: MuteState | undefined;
     if (target instanceof Channel) {
-      if (this.isMuted(target.server)) return true;
+      if (alwaysMuted(target.id) || this.isMuted(target.server)) return true;
       value = this.get().channel_mutes[target.id];
     } else if (target instanceof Server) {
       value = this.get().server_mutes[target.id];
@@ -296,6 +307,7 @@ export class NotificationOptions extends AbstractSyncedStore<
    * @returns Whether this channel is muted
    */
   isChannelMuted(channel: Channel): boolean {
+    if (alwaysMuted(channel.id)) return true;
     const value = this.get().channel_mutes[channel.id];
     return !!value && (!value.until || value.until > this.#now());
   }

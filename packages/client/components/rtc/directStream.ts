@@ -11,7 +11,13 @@ import {
 } from "livekit-client";
 
 import { DirectProbes, ProbeMessage } from "./directProbe";
-import { h264Hardware, keepAllH264, prefersH264Encoding } from "./h264Hardware";
+import {
+  h264Hardware,
+  keepAllH264,
+  lacksH264Decoder,
+  prefersH264Encoding,
+  withoutLeftovers,
+} from "./h264Hardware";
 import { JitterCushion, applyCushion } from "./jitterCushion";
 import {
   type NatInfo,
@@ -24,6 +30,7 @@ import {
   type SharedStats,
   SenderPort,
   SharedEncoder,
+  preferOnlyH264,
   sharedEncodeSupported,
 } from "./sharedEncode";
 import {
@@ -45,13 +52,14 @@ import {
   HEALTH_EVERY_MS,
   HEALTH_FIRST_MS,
   arrivesUndecoded,
+  decodeCapWait,
+  DECODE_CAP_RETRY_MS,
   decoderCapOver,
   healthSample,
   healthSummary,
   sendSummary,
   stuckSummary,
 } from "./streamHealth";
-import { PlanMeter, StreamCeiling } from "./streamPlan";
 
 /**
  * Konkord: screen share sent straight from the streamer's computer to the
@@ -631,6 +639,15 @@ type Incoming = {
   paused?: boolean;
   /** Konkord: our decoder can't keep up above this height (see decoderCap) */
   decodeCap?: number;
+  /**
+   * Konkord: when the cap began, how long it lasts, when the last one went
+   * (see decodeCapWait)
+   */
+  decodeCapAt?: number;
+  decodeCapWait?: number;
+  decodeCapLifted?: number;
+  /** Konkord: the biggest size we show it at (device pixels), as last told */
+  shownHeight?: number;
   /** Konkord: frames held in reserve against a bumpy line (jitterCushion.ts) */
   cushion?: JitterCushion;
   /** Konkord: for the anonymous count of how links go (see DirectResult) */
@@ -817,6 +834,7 @@ function acceptableCandidate(candidate: unknown) {
  */
 let receivesH264: boolean | undefined;
 export function canReceiveH264() {
+  if (lacksH264Decoder()) return false;
   return (receivesH264 ??=
     typeof RTCRtpReceiver === "undefined" ||
     !RTCRtpReceiver.getCapabilities ||
@@ -882,8 +900,6 @@ export class DirectStreams {
   #budgetLevel?: FitLevel;
   /** Konkord: since when the budget would allow more (see BUDGET_UP_WAIT_MS) */
   #budgetUpSince?: number;
-  #ceilingOf?: (identity: string) => StreamCeiling | undefined;
-  #onOverPlan?: (identity: string, seen: string) => void;
   /** Konkord: asks in a row that didn't work, per streamer (for the count) */
   #attempts = new Map<string, number>();
   /**
@@ -1044,16 +1060,6 @@ export class DirectStreams {
       /** Konkord: how many watch directly changed (see places) */
       onPlaces?: () => void;
       /**
-       * Konkord: the most a streamer's stream may be, by their plan as the
-       * server says it (undefined: not said, nothing is held). See streamPlan.ts
-       */
-      ceilingOf?: (identity: string) => StreamCeiling | undefined;
-      /**
-       * Konkord: a stream we watch came over its streamer's plan for a while
-       * (what it came at, as "1440p 60", for the report)
-       */
-      onOverPlan?: (identity: string, seen: string) => void;
-      /**
        * Konkord: the stream's sound goes directly too, nothing of it through
        * the server (its tracks stay published, for the mixer and the icons)
        */
@@ -1082,8 +1088,6 @@ export class DirectStreams {
     this.#onFit = options.onFit;
     this.#uploadBudget = options.uploadBudget;
     this.#onPlaces = options.onPlaces;
-    this.#ceilingOf = options.ceilingOf;
-    this.#onOverPlan = options.onOverPlan;
     this.#directSound = options.directSound ?? (() => false);
     [this.#sounds, this.#setSounds] = createSignal<
       ReadonlyMap<string, DirectSound[]>
@@ -1162,6 +1166,15 @@ export class DirectStreams {
    */
   receiver(identity: string) {
     return this.#in.get(identity)?.receiver;
+  }
+
+  /**
+   * Konkord: what we asked a streamer for: the size we show it at (device
+   * pixels) and our decoder's cap, for the stats panel
+   */
+  asked(identity: string) {
+    const entry = this.#in.get(identity);
+    return entry ? { shown: entry.shownHeight, cap: entry.decodeCap } : undefined;
   }
 
   /**
@@ -1497,6 +1510,25 @@ export class DirectStreams {
   }
 
   /**
+   * Konkord: our decoder's cap goes once its time is up (see decodeCapWait)
+   * @returns whether it went now
+   */
+  #liftDecodeCap(entry: Incoming) {
+    if (
+      entry.decodeCap === undefined ||
+      Date.now() - (entry.decodeCapAt ?? 0) <
+        (entry.decodeCapWait ?? DECODE_CAP_RETRY_MS)
+    )
+      return false;
+    console.info(
+      `[konkord] direct stream: trying more than ${entry.decodeCap}p again`,
+    );
+    entry.decodeCap = undefined;
+    entry.decodeCapLifted = Date.now();
+    return true;
+  }
+
+  /**
    * Konkord: tell the streamer the biggest size we show their stream at; 0
    * (shown nowhere, or the app hidden) pauses their copy for us after a
    * moment, and showing it again resumes it right away
@@ -1506,12 +1538,17 @@ export class DirectStreams {
     const sizes = this.#sizes.get(identity);
     // nothing to pause before the first frame (the tile appears with it)
     if (!entry || !sizes || !this.#streams().has(identity)) return;
+    // (a cap whose time is up isn't sent again)
+    this.#liftDecodeCap(entry);
+    const shown = Math.max(0, ...sizes.values());
     const biggest = document.hidden
       ? 0
-      : Math.min(entry.decodeCap ?? Infinity, Math.max(0, ...sizes.values()));
+      : Math.min(entry.decodeCap ?? Infinity, shown);
     clearTimeout(entry.sizeTimer);
     const send = () => {
       entry.paused = biggest === 0;
+      // (the size shown, before our decoder's cap: the stats tell them apart)
+      if (biggest) entry.shownHeight = Math.round(shown);
       this.#send(identity, {
         t: "size",
         sid: entry.sid,
@@ -2936,8 +2973,13 @@ export class DirectStreams {
     // Konkord: left to itself the browser shrinks the picture to almost nothing
     // at the first trouble (180p): the size follows the link in #ownHeight
     // instead, and frames give way first
+    // (a screen at 90p when the streamer's processor was at
+    // its limit, the shared encode refused: a screen never shrinks by
+    // itself; a camera does, it keeps its frames)
     (params as { degradationPreference?: string }).degradationPreference =
-      (fitOn && out.own) || ask.keepSize
+      this.#kind === Track.Source.ScreenShare ||
+      (fitOn && out.own) ||
+      ask.keepSize
         ? "maintain-resolution"
         : "maintain-framerate";
     try {
@@ -2966,6 +3008,8 @@ export class DirectStreams {
     clearTimeout(out.timer);
     out.shared?.detach();
     out.pc.onconnectionstatechange = null;
+    // (it held the ended encoder, and the encoder its full-size pictures: 20 MB)
+    out.pc.onicecandidate = null;
     out.pc.close();
     // nobody left on the shared encode: stop encoding (the smaller one, if
     // any, carries everyone left: the main one now)
@@ -3567,7 +3611,7 @@ export class DirectStreams {
       this.#send(identity, {
         t: "answer",
         sid: entry.sid,
-        sdp: withoutCandidates(sdp),
+        sdp: withoutCandidates(withoutLeftovers(sdp)),
       });
       // Konkord: each side's NAT, for the count of how links go (natGuess.ts)
       const mine = myNat(ICE_SERVERS);
@@ -3730,9 +3774,16 @@ export class DirectStreams {
             if (now && before && !entry.paused) {
               const summary = healthSummary(before, now);
               // (the reserve held at the end of that minute: says whether it helps)
+              // Konkord: the step our screen shows it
+              // at and our decoder's cap, if any
+              const shown = entry.shownHeight
+                ? (HEIGHT_STEPS.find((step) => step >= entry.shownHeight!) ??
+                  1440)
+                : 0;
+              const cap = entry.decodeCap ? ` cap ${entry.decodeCap}` : "";
               if (summary)
                 this.#onHealth?.(
-                  `${summary} cushion ${entry.cushion?.ms ?? 0} via direct`,
+                  `${summary} cushion ${entry.cushion?.ms ?? 0} shown ${shown}${cap} via direct`,
                 );
             }
             before = now;
@@ -3752,10 +3803,6 @@ export class DirectStreams {
     let hintedAt = 0;
     /** one a second, the last DECODE_WINDOW + 1 (see decoderCap) */
     let readings: DecodeReading[] = [];
-    /** how long the stream has been over its streamer's plan (streamPlan.ts) */
-    const plan = new PlanMeter();
-    let planBefore: DecodeReading | undefined;
-    let overPlanTold = false;
     entry.frameCheck = setInterval(async () => {
       if (this.#in.get(entry.identity) !== entry) {
         return clearInterval(entry.frameCheck);
@@ -3767,10 +3814,14 @@ export class DirectStreams {
         bytes = -1;
         decoded = -1;
         readings = [];
-        plan.reset();
-        planBefore = undefined;
         entry.cushion?.reset();
         return;
+      }
+      // Konkord: the smaller picture asked for lasts a while, then the full
+      // size is tried again (see decodeCapWait)
+      if (this.#liftDecodeCap(entry)) {
+        readings = [];
+        this.#sendSize(entry.identity);
       }
       const report = await entry.receiver?.getStats().catch(() => undefined);
       let now = 0;
@@ -3803,26 +3854,6 @@ export class DirectStreams {
           }
         }
       });
-      // Konkord: the stream held to its streamer's plan, as the server says it
-      // (a modified app could send more: only an app watching can tell)
-      if (reading && !overPlanTold) {
-        const before = planBefore;
-        planBefore = reading;
-        if (plan.push(reading, this.#ceilingOf?.(entry.identity))) {
-          overPlanTold = true;
-          const fps = before
-            ? Math.round(
-                (reading.decoded - before.decoded) /
-                  ((reading.at - before.at) / 1000),
-              )
-            : 0;
-          const seen = `${reading.height}p ${fps}`;
-          console.warn(
-            `[konkord] direct stream: ${seen} over the streamer's plan, stopped`,
-          );
-          this.#onOverPlan?.(entry.identity, seen);
-        }
-      }
       // Konkord: our decoder behind the picture: ask for a smaller one
       if (reading) {
         // (a new size starts the decoder again: frames wait meanwhile)
@@ -3840,6 +3871,14 @@ export class DirectStreams {
               console.warn(
                 `[konkord] direct stream: this computer can't decode ${reading.height}p as fast as it comes, asking for ${cap}p`,
               );
+            if (entry.decodeCap === undefined) {
+              entry.decodeCapWait = decodeCapWait(
+                entry.decodeCapWait,
+                entry.decodeCapLifted,
+                Date.now(),
+              );
+              entry.decodeCapAt = Date.now();
+            }
             entry.decodeCap = cap;
             readings = [];
             this.#sendSize(entry.identity);
@@ -4171,20 +4210,8 @@ function gpuH264Codec(params: RTCRtpSendParameters) {
 }
 
 function onlyH264(transceiver: RTCRtpTransceiver) {
-  const codecs = RTCRtpSender.getCapabilities?.("video")?.codecs ?? [];
-  // Konkord: Constrained Baseline first, the profile the shared encode
-  // makes, so that is what gets agreed (every browser decodes it)
-  const rank = (codec: RTCRtpCodec) =>
-    /profile-level-id=42e0/i.test(codec.sdpFmtpLine ?? "") ? 0 : 1;
-  const h264 = codecs
-    .filter((codec) => codec.mimeType.toLowerCase() === "video/h264")
-    .sort((a, b) => rank(a) - rank(b));
-  if (!h264.length || !transceiver.setCodecPreferences) return;
-  try {
-    transceiver.setCodecPreferences(h264);
-  } catch {
-    // keep the browser's order
-  }
+  // (sharedEncode.ts; refused, the browser's order stays)
+  preferOnlyH264(transceiver);
 }
 
 /**

@@ -60,6 +60,7 @@ import { useSnackbar } from "@revolt/ui/components/design/Snackbar";
 import { VoiceCallCardContext } from "@revolt/ui/components/features/voice/callCard/VoiceCallCard";
 
 import { Device, useDevice } from "@revolt/common";
+import { hasAndroidScreenPlugin } from "@revolt/common/lib/browserSupport";
 import { AfkMove } from "./AfkMove";
 import {
   androidCallAvailable,
@@ -67,6 +68,11 @@ import {
   androidCallStart,
   androidCallStop,
 } from "./androidCall";
+import {
+  androidScreenHeight,
+  PHONE_STREAM_HEIGHTS,
+  setAndroidScreenHeight,
+} from "./androidScreen";
 import { AppAudio, appAudioSupported } from "./appAudio";
 import { keepCallAlive } from "./backgroundKeeper";
 import { cameraPreset } from "./cameraLimit";
@@ -85,10 +91,12 @@ import {
 import { type DirectVoiceTrack, DirectVoice } from "./directVoice";
 import { cleanMessage, errorReportsOn } from "./errorReports";
 import { ForceUpdate } from "./ForceUpdate";
+import { freeEndedTracks } from "./freeEnded";
 import { forgetFriendsActivity } from "./friendsActivity";
 import { callGames } from "./games/session";
 import { installH264Hardware, prefersH264Encoding } from "./h264Hardware";
 import { cameraWanted, withoutHiddenVideo } from "./hiddenVideo";
+import { keepParameterSets } from "./keepParameterSets";
 import {
   AgeRequiredError,
   konkordVoice,
@@ -109,6 +117,7 @@ import {
   pushToTalkDropsOnBlur,
   toPushToTalkReach,
 } from "./pushToTalkReach";
+import { reconnectWait } from "./reconnectWait";
 import { BACK_MS, othersIn, ring, rings } from "./ringing";
 import { isPerson, KONKORD_ROBOTS } from "./robots";
 import { setSenderEncoding } from "./senderEncoding";
@@ -116,6 +125,7 @@ import { BannerStack, SessionRestore } from "./SessionRestore";
 import { soundboard } from "./soundboard";
 import { BACKUP_BITRATE, StoatBackup } from "./stoatBackup";
 import { StoatBridge } from "./stoatBridge";
+import { joinStoatCall } from "./stoatJoin";
 import { STREAM_BITRATES } from "./streamBitrates";
 import {
   ALIVE_EVERY_MS,
@@ -138,9 +148,11 @@ import { StreamEase } from "./streamEase";
 import { StreamEaseNotice } from "./StreamEaseNotice";
 import { FitLevel } from "./streamFit";
 import { StreamFitNotice } from "./StreamFitNotice";
-import { STREAM_INFO_IDLE_MS, streamInfoChanged } from "./streamInfo";
-import { ceilingFor } from "./streamPlan";
-import { StreamPlanNotice } from "./StreamPlanNotice";
+import {
+  cardBusy,
+  STREAM_INFO_IDLE_MS,
+  streamInfoChanged,
+} from "./streamInfo";
 import { previewLoop } from "./streamPreview";
 import { StreamWaitNotice } from "./StreamWaitNotice";
 import { knownUpload, uploadBudget } from "./uploadSpeed";
@@ -298,6 +310,8 @@ export type StreamInfo = {
   /** Frames per second the screen capture delivers, and the chosen rate */
   captureFps?: number;
   targetFps?: number;
+  /** Their graphics card is busy, frames take too long (streamInfo.ts) */
+  busy?: boolean;
   /** The copy for the voice server is being sent (false: nobody there) */
   server?: boolean;
   /** Whole video upload of the stream, bits per second */
@@ -499,6 +513,14 @@ export class Voice {
   /** Konkord: whether this user is a user of ours (set by the provider) */
   isFriend: (id: string) => boolean = () => false;
   /**
+   * Konkord: whether Stoat shows this account in a call other than this
+   * channel's (set by VoiceContext; unknown counts as yes). In this same
+   * channel's call it is let through: a leftover of ours, or Stoat's own app
+   * on another device in the very same call, which Stoat's app itself would
+   * push out too
+   */
+  inStoatCallElsewhere: (channelId: string) => boolean = () => true;
+  /**
    * Konkord: the call the server just took us out of: a move on Stoat's
    * voice server may take us out before its entry to the new call arrives
    * (movedTo), and then "you left this call" isn't said
@@ -590,18 +612,6 @@ export class Voice {
    * (measured when a stream starts, uploadSpeed.ts): a stream uses up to 70 %
    */
   #uploadBps?: number;
-  /**
-   * Konkord: a stream we watched came over its streamer's plan and stopped
-   * being shown (the streamer's id, for StreamPlanNotice)
-   */
-  overPlan: Accessor<string | undefined>;
-  #setOverPlan: Setter<string | undefined>;
-  /**
-   * Konkord: our own plan changed while we stream (StreamPlanNotice): VIP
-   * over, the stream came down to the free plan; VIP bought, more in the menu
-   */
-  planNote: Accessor<"ended" | "vip" | undefined>;
-  #setPlanNote: Setter<"ended" | "vip" | undefined>;
   /** Konkord: our stream started at 30 FPS after one at 60 froze the app */
   streamHeldTo30: Accessor<boolean>;
   #setStreamHeldTo30: Setter<boolean>;
@@ -766,16 +776,6 @@ export class Voice {
     [this.#bridge, this.#setBridge] = createSignal<StoatBridge>();
     [this.stoatUnheard, this.#setStoatUnheard] = createSignal(false);
     [this.streamFit, this.#setStreamFit] = createSignal<FitLevel>();
-    [this.overPlan, this.#setOverPlan] = createSignal<string | undefined>(
-      undefined,
-      {
-        // the same streamer again later is a new notice
-        equals: false,
-      },
-    );
-    [this.planNote, this.#setPlanNote] = createSignal<
-      "ended" | "vip" | undefined
-    >(undefined, { equals: false });
     [this.streamHeldTo30, this.#setStreamHeldTo30] = createSignal(false);
     [this.#directCam, this.#setDirectCam] = createSignal<DirectStreams>();
     [this.#directVoice, this.#setDirectVoice] = createSignal<DirectVoice>();
@@ -1167,7 +1167,12 @@ export class Voice {
           })(),
           direct: direct?.viewers,
           hardware: encoder?.hardware ?? direct?.hardware,
-          captureFps: capture === undefined ? undefined : Math.round(capture),
+          // (with the card busy the page's own track gets fewer frames than
+          // the encoder does: what goes out was captured)
+          captureFps:
+            capture === undefined
+              ? undefined
+              : Math.round(Math.max(capture, useDirect ? best.fps : 0)),
           targetFps: Math.round(
             format === "text"
               ? 5
@@ -1175,6 +1180,7 @@ export class Voice {
                   track.mediaStreamTrack.getSettings().frameRate ??
                   0),
           ),
+          busy: useDirect && cardBusy(best.encodeMs),
           server,
           upload: Math.round(
             serverRate +
@@ -1528,7 +1534,9 @@ export class Voice {
       // Konkord: nothing is uploaded for video nobody receives through the
       // server (e.g. everyone watching a stream directly)
       dynacast: true,
+      reconnectPolicy: reconnectWait,
     });
+    freeEndedTracks(room);
 
     // Konkord: the streamer picks 1 to 8, changed live, so
     // the stream doesn't weigh on their PC; in economy mode no more than
@@ -1609,23 +1617,6 @@ export class Voice {
           ? undefined
           : Math.max(0, budget - (copyGoing() ? BACKUP_BITRATE : 0));
       },
-      // Konkord: on our voice server each stream is held to its streamer's
-      // plan, as the server says it; one over it stops being shown here
-      ceilingOf: (identity) =>
-        this.provider() === "konkord"
-          ? ceilingFor(konkordVoice.vipOf(this.channel()?.id ?? "", identity))
-          : undefined,
-      onOverPlan: (identity, seen) => {
-        this.toggleWatch(identity, false);
-        this.#setOverPlan(identity);
-        // (an honest app cut would be our mistake: counted to be found)
-        if (errorReportsOn())
-          konkordVoice.reportError({
-            kind: "error",
-            name: "StreamOverPlan",
-            message: `${seen} plan ${konkordVoice.vipOf(this.channel()?.id ?? "", identity) ? "vip" : "free"}`,
-          });
-      },
       onChange: () => this.applyWatching(),
       onSlot: (identity) => {
         if (
@@ -1697,17 +1688,22 @@ export class Voice {
           const channel = untrack(() => this.channel());
           if (!channel) throw new Error("not in a call");
           const node = await this.#pickStoatNode();
-          // (never forced: that would take the person out of Stoat's call
-          // on another device). Konkord: in a conversation, the first one in
-          // Stoat's call rings everyone in it on Stoat's app and phone
-          // (voice-ingress, DmCallStart); a copy of a stream is not a call.
-          // Stoat rings who `recipients` lists, minus anyone not in the
-          // conversation: listing only our robot rings nobody (an empty list
-          // would ring everyone)
-          return channel.joinCall(
-            node,
-            false,
-            peopleChannel(channel) ? [...KONKORD_ROBOTS] : undefined,
+          // (forced only past a call Stoat just thinks we are in, never out
+          // of a real one on another device: stoatJoin.ts). Konkord: in a conversation,
+          // the first one in Stoat's call rings everyone in it on Stoat's app
+          // and phone (voice-ingress, DmCallStart); a copy of a stream is not
+          // a call. Stoat rings who `recipients` lists, minus anyone not in
+          // the conversation: listing only our robot rings nobody (an empty
+          // list would ring everyone)
+          const recipients = peopleChannel(channel)
+            ? [...KONKORD_ROBOTS]
+            : undefined;
+          return joinStoatCall(
+            (force) => channel.joinCall(node, force, recipients),
+            // (nor once we went to another call meanwhile)
+            () =>
+              untrack(() => this.channel())?.id !== channel.id ||
+              this.inStoatCallElsewhere(channel.id),
           );
         },
       }),
@@ -1779,6 +1775,10 @@ export class Voice {
     // ended): the cameras sent directly take the new capture. Without this
     // they kept sending the old one, which is ended: a frozen picture
     const cameraRestarted = () => directCam.refreshSource();
+    // Konkord: SPS/PPS in front of every key frame (AMD's encoder: no
+    // picture for who started watching later, see keepParameterSets.ts), set
+    // as the sender is made, before its first key frame
+    room.localParticipant.on("localSenderCreated", keepParameterSets);
     room.on(RoomEvent.LocalTrackPublished, (publication) => {
       // (the same track is published again after a full reconnection)
       if (publication.source === Track.Source.Camera)
@@ -2453,14 +2453,22 @@ export class Voice {
     heights: StreamFormat["height"][];
     fps: StreamFormat["fps"][];
   } {
+    // Konkord: the Android app: up to 1080p at 30 FPS (androidScreen.ts);
+    // while it streams, only the size it captures (the capture keeps the size
+    // it started with)
+    if (this.provider() === "konkord" && hasAndroidScreenPlugin())
+      return {
+        heights: this.screenshare()
+          ? [androidScreenHeight() as StreamFormat["height"]]
+          : [...PHONE_STREAM_HEIGHTS],
+        fps: [30],
+      };
     if (this.provider() === "konkord") {
       // Konkord: 1440p and 60 FPS in the browser too (a project decision), even
       // though it copies the whole screen to memory for every frame, capped
       // at half a core; the stream menu says the desktop app is lighter.
-      // Free: 720p or 1080p at 30; VIP (only the streamer): up to 1440p 60
-      return konkordVoice.vip()
-        ? { heights: [720, 1080, 1440], fps: [30, HIGH_FPS] }
-        : { heights: [720, 1080], fps: [30] };
+      // (no VIP, no limits by plan: for everyone)
+      return { heights: [720, 1080, 1440], fps: [30, HIGH_FPS] };
     }
     const limit = this.limits().video_resolution;
     const fullHd =
@@ -2668,34 +2676,6 @@ export class Voice {
   /**
    * Konkord: change resolution and frame rate of our running stream live
    */
-  /**
-   * Konkord: our own plan, as the call's list on our voice server says it.
-   * The stream menu follows it (VIP bought: 1440p and 60 FPS at once); a
-   * stream over the free plan comes down to it by itself, before the others
-   * stop showing it (they wait PLAN_CHANGE_GRACE_MS after a change)
-   * @param changed it changed while in this call (else: first heard)
-   */
-  planFromServer(vip: boolean, changed: boolean) {
-    konkordVoice.serverSaysVip(vip);
-    if (!untrack(() => this.screenshare())) return;
-    if (vip) {
-      if (changed) this.#setPlanNote("vip");
-      return;
-    }
-    const format = untrack(() => this.streamFormat());
-    if (
-      !format ||
-      format === "text" ||
-      (format.height <= 1080 && format.fps <= 30)
-    )
-      return;
-    this.#setPlanNote("ended");
-    void this.setStreamFormat(
-      { height: format.height > 1080 ? 1080 : format.height, fps: 30 },
-      { auto: true },
-    ).catch(() => {});
-  }
-
   async setStreamFormat(format: StreamFormat, how?: { auto?: boolean }) {
     // Konkord: a format picked by hand is kept: no going back to 60 FPS by
     // itself after it (see streamCrash.ts)
@@ -3148,6 +3128,21 @@ export class Voice {
    */
   directReceiver(identity: string) {
     return this.#direct()?.receiver(identity);
+  }
+
+  /**
+   * Konkord: receiver of a stream's copy through Stoat, for the stats panel
+   * (the panel stayed empty for it)
+   */
+  stoatReceiver(identity: string) {
+    return this.#direct()?.receiver(identity)
+      ? undefined
+      : this.#backup()?.receiver(identity);
+  }
+
+  /** Konkord: what we asked a direct streamer for (stats panel) */
+  directAsked(identity: string) {
+    return this.#direct()?.asked(identity);
   }
 
   /**
@@ -4117,18 +4112,17 @@ export class Voice {
           maxFramerate: fps,
         },
       });
+      // the Android app: 720p and 1080p at 30 FPS only (androidScreen.ts)
+      if (hasAndroidScreenPlugin())
+        return { low, high: option("high", 1080, 30) };
       return {
         low,
         high: option("high", 1080, 30),
-        // VIP only: 60 FPS and 1440p
-        ...(konkordVoice.vip()
-          ? {
-              low60: option("low60", 720, HIGH_FPS),
-              hd60: option("hd60", 1080, HIGH_FPS),
-              ultra30: option("ultra30", 1440, 30),
-              ultra: option("ultra", 1440, HIGH_FPS),
-            }
-          : {}),
+        // (60 FPS and 1440p for everyone, no VIP)
+        low60: option("low60", 720, HIGH_FPS),
+        hd60: option("hd60", 1080, HIGH_FPS),
+        ultra30: option("ultra30", 1440, 30),
+        ultra: option("ultra", 1440, HIGH_FPS),
         // Konkord: the low frame rate text mode last, not picked by mistake
         ...(text ? { text } : {}),
       };
@@ -4266,6 +4260,8 @@ export class Voice {
           qualities[at30(screenPickerQualityName ?? preferred)] ??
           qualities.high ??
           qualities.low;
+        // Konkord: the Android app's capture takes its size from here
+        setAndroidScreenHeight(chosenQuality?.resolution.height ?? 720);
         const localTrack = await room.localParticipant.setScreenShareEnabled(
           true,
           {
@@ -4329,8 +4325,7 @@ export class Voice {
             audio: boolean,
           ) => {
             // Konkord: a choice at 60 FPS from before (stream started again)
-            // while held to 30: the same size at 30 FPS. One no longer in
-            // the plan (VIP over, stream started again): 1080p 30
+            // while held to 30: the same size at 30 FPS
             const quality =
               qualities[at30(qualityName)] || qualities.high || qualities.low!;
             // only a choice at 60 FPS brought down to 30 goes back up by
@@ -4773,6 +4768,15 @@ export function VoiceContext(props: { children: JSX.Element }) {
   const snackbar = useSnackbar();
   const { t } = useLingui();
   voice.isFriend = (id) => client()?.users.get(id)?.relationship === "Friend";
+  voice.inStoatCallElsewhere = (channelId) => {
+    // (Stoat's events down, waking up: who is in which call may be old)
+    const me = client()?.ready() && client().user?.id;
+    if (!me) return true;
+    for (const channel of client().channels.values())
+      if (channel.id !== channelId && channel.voiceParticipants.has(me))
+        return true;
+    return false;
+  };
   voice.onRemoved = () =>
     snackbar.show({
       message: t`You left this call: your account joined a call on another device (or lost access to this one).`,
@@ -5187,28 +5191,11 @@ export function VoiceContext(props: { children: JSX.Element }) {
   );
 
   // Konkord: the call's own list kept up to date while in it on our voice
-  // server: it says each streamer's plan (see streamPlan.ts)
+  // server
   createEffect(() => {
     const channel = voice.channel();
     if (!voice.room() || voice.provider() !== "konkord" || !channel) return;
     onCleanup(konkordVoice.watchRoom(channel.id));
-  });
-
-  // Konkord: our own plan from that list: VIP bought or over while in the
-  // call reaches the stream menu and a stream going on (planFromServer)
-  let myPlan: boolean | undefined;
-  createEffect(() => {
-    const room = voice.room();
-    const channel = voice.channel();
-    if (!room || voice.provider() !== "konkord" || !channel) {
-      myPlan = undefined;
-      return;
-    }
-    const vip = konkordVoice.vipOf(channel.id, room.localParticipant.identity);
-    if (vip === undefined) return;
-    const changed = myPlan !== undefined && myPlan !== vip;
-    myPlan = vip;
-    untrack(() => voice.planFromServer(vip, changed));
   });
 
   // Konkord: headsets plugged in / out and the system default changing
@@ -5245,7 +5232,6 @@ export function VoiceContext(props: { children: JSX.Element }) {
           <AfkMove />
           <StreamFitNotice />
           <StreamWaitNotice />
-          <StreamPlanNotice />
           <StreamEaseNotice />
           <StreamCrashNotice />
         </BannerStack>

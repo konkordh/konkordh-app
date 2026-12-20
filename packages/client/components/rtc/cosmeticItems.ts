@@ -19,6 +19,12 @@ export type WornItem = {
   id: string;
   file: string;
   still: string;
+  /**
+   * Konkord: the moving picture at the size it usually shows (a
+   * decoration 120 px, a nameplate 320, an effect 340 wide), for the app to
+   * decode less where it is enough (smallPicture)
+   */
+  small?: string;
   slice?: FrameSlice;
   /**
    * a frame: how deep the painted part of each side goes, [top, right,
@@ -199,8 +205,14 @@ export function frameCorners(
     };
     const edge: [number, number][] = [];
     const inner: [number, number][] = [];
-    for (let u = 0; u < pw; u++) edge.push([u, 0]), inner.push([u, ph - 1]);
-    for (let v = 0; v < ph; v++) edge.push([0, v]), inner.push([pw - 1, v]);
+    for (let u = 0; u < pw; u++) {
+      edge.push([u, 0]);
+      inner.push([u, ph - 1]);
+    }
+    for (let v = 0; v < ph; v++) {
+      edge.push([0, v]);
+      inner.push([pw - 1, v]);
+    }
     const outside = reach(FRAME_PAINT_ALPHA, edge);
     const opening = reach(FRAME_COVER_ALPHA, inner, outside);
     // a corner rounded by r leaves out a point (dx, dy) from it when
@@ -511,6 +523,21 @@ export function bundlesFrom(value: unknown): CosmeticBundle[] {
     }));
 }
 
+/**
+ * Konkord: a decoration's small copy (120 px) when it shows at most about
+ * that size on this screen (`size`: the photo's; the decoration is 120 %
+ * of it, or 150 % when big); undefined: the full one
+ */
+export function smallDecoration(
+  decoration: { small?: string; big?: boolean },
+  size: number | undefined,
+) {
+  if (!decoration.small || !size) return undefined;
+  const shown =
+    size * (decoration.big ? 1.5 : 1.2) * (globalThis.devicePixelRatio || 1);
+  return shown <= 132 ? decoration.small : undefined;
+}
+
 /** only the app's own pictures, never an address from elsewhere */
 export const COSMETIC_FILE = /^\/cosmetics\/[\w-][\w.-]*$/;
 
@@ -528,6 +555,8 @@ export function wornFrom(value: unknown): Worn | null {
       COSMETIC_FILE.test(item.still)
     ) {
       worn[slot] = { id: item.id, file: item.file, still: item.still };
+      if (typeof item.small === "string" && COSMETIC_FILE.test(item.small))
+        worn[slot].small = item.small;
       const slice = sliceFrom(item.slice);
       if (slice) worn[slot].slice = slice;
       const depth = depthFrom(item.depth, slice);
@@ -594,6 +623,9 @@ export function catalogFrom(value: unknown): CosmeticItem[] {
         name: item.name,
         file: item.file,
         still: item.still,
+        ...(typeof item.small === "string" && COSMETIC_FILE.test(item.small)
+          ? { small: item.small }
+          : {}),
         // a frame's border sizes (without them it isn't drawn)
         ...(slice ? { slice } : {}),
         ...(depthFrom(item.depth, slice) ? { depth: item.depth } : {}),

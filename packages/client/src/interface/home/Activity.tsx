@@ -11,7 +11,14 @@ import { useNavigate } from "@revolt/routing";
 import { useVoice } from "@revolt/rtc";
 import { playTime, useFriendsActivity } from "@revolt/rtc/friendsActivity";
 import type { ActivityGame } from "@revolt/rtc/konkordVoice";
-import { Avatar, OverflowingText, Symbol, UserStatus } from "@revolt/ui";
+import {
+  Avatar,
+  Initials,
+  OverflowingText,
+  Symbol,
+  UserStatus,
+} from "@revolt/ui";
+import { callGroups } from "@revolt/ui/components/features/voice/friendCalls";
 import { useFriendCalls } from "@revolt/ui/components/features/voice/serverCalls";
 
 import {
@@ -112,7 +119,6 @@ export function GamesBlock() {
                 tabIndex={0}
                 aria-expanded={open() === entry.game.key}
                 data-open={open() === entry.game.key ? "" : undefined}
-                title={t`See who played`}
                 onClick={() => toggle(entry.game.key)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -221,32 +227,45 @@ export function ActiveNow() {
   const { t } = useLingui();
   const client = useClient();
   const activity = useFriendsActivity(client);
-  const calls = useFriendCalls(client);
+  const calls = useFriendCalls(client, true);
   const navigate = useNavigate();
   const { openModal } = useModals();
 
-  // one card per friend: who is in a call first (streamers on top), then
-  // who is only playing
+  const games = createMemo(
+    () => new Map(activity().now.map((entry) => [entry.user, entry])),
+  );
+
+  // Konkord: one card per call, under the group's picture and
+  // the call's name, with every friend in it (another call of the same group
+  // is a card of its own); streamed calls first, then the bigger
+  // (you show in the card of a call you are in, but a call
+  // with only you in it is no card)
+  const together = createMemo(() =>
+    callGroups(
+      calls().filter((call) => client().users.get(call.id)),
+      (channel) => channel.id,
+    ).filter((group) =>
+      group.people.some((person) => person.id !== client().user?.id),
+    ),
+  );
+
+  // then one card per friend only playing
   const now = createMemo(() => {
-    const games = new Map(activity().now.map((entry) => [entry.user, entry]));
     const inCall = new Set(calls().map((call) => call.id));
-    return [
-      ...calls().map((call) => ({ user: call.id, call })),
-      ...activity()
-        .now.filter((entry) => !inCall.has(entry.user))
-        .map((entry) => ({ user: entry.user, call: undefined })),
-    ]
-      .filter((entry) => entry.user !== client().user?.id)
+    return activity()
+      .now.filter(
+        (entry) => !inCall.has(entry.user) && entry.user !== client().user?.id,
+      )
       .map((entry) => ({
-        ...entry,
-        played: games.get(entry.user),
+        user: entry.user,
+        played: entry,
         who: client().users.get(entry.user),
       }))
       .filter((entry) => entry.who);
   });
 
   const callLine = (call: { streaming: boolean; channel: Channel }) => {
-    const place = callPlace(call.channel);
+    const place = call.channel.name ?? "";
     return call.streaming ? t`Streaming in ${place}` : t`In a call in ${place}`;
   };
 
@@ -257,8 +276,57 @@ export function ActiveNow() {
       >
         <Trans>Active Now</Trans>
       </h2>
+      <For each={together()}>
+        {(group) => (
+          <ActiveCard
+            onClick={() => navigate(group.channel.path)}
+            data-active-call={group.channel.id}
+          >
+            <div class={activeRow}>
+              <Avatar
+                size={40}
+                shape="rounded-square"
+                src={
+                  group.channel.server?.animatedIconURL ??
+                  group.channel.animatedIconURL
+                }
+                fallback={
+                  <Initials
+                    input={group.channel.server?.name ?? group.channel.name}
+                  />
+                }
+              />
+              <div class={css({ minWidth: 0, flexGrow: 1 })}>
+                <OverflowingText
+                  class={css({ fontWeight: 600 })}
+                  title={group.channel.server?.name ?? group.channel.name}
+                >
+                  {group.channel.server?.name ?? group.channel.name}
+                </OverflowingText>
+                <span class={callLineStyle} title={callLine(group)}>
+                  <Symbol size={16}>
+                    {group.streaming ? "tv" : "volume_up"}
+                  </Symbol>
+                  <OverflowingText>{callLine(group)}</OverflowingText>
+                </span>
+              </div>
+            </div>
+            <div class={members}>
+              <For each={group.people}>
+                {(person) => (
+                  <CallMember
+                    id={person.id}
+                    streaming={person.streaming}
+                    played={games().get(person.id)}
+                  />
+                )}
+              </For>
+            </div>
+          </ActiveCard>
+        )}
+      </For>
       <Show
-        when={now().length}
+        when={now().length || together().length}
         fallback={
           <Quiet>
             <strong>
@@ -277,10 +345,7 @@ export function ActiveNow() {
           {(entry) => (
             <ActiveCard
               onClick={() =>
-                // someone in a call: go to the call; only playing: profile
-                entry.call
-                  ? navigate(entry.call.channel.path)
-                  : openModal({ type: "user_profile", user: entry.who! })
+                openModal({ type: "user_profile", user: entry.who! })
               }
               data-active-now={entry.user}
             >
@@ -300,16 +365,6 @@ export function ActiveNow() {
                   >
                     {entry.who!.displayName}
                   </OverflowingText>
-                  <Show when={entry.call}>
-                    {(call) => (
-                      <span class={callLineStyle} title={callLine(call())}>
-                        <Symbol size={16}>
-                          {call().streaming ? "tv" : "volume_up"}
-                        </Symbol>
-                        <OverflowingText>{callLine(call())}</OverflowingText>
-                      </span>
-                    )}
-                  </Show>
                 </div>
               </div>
               <Show when={entry.played}>
@@ -336,6 +391,65 @@ export function ActiveNow() {
         </For>
       </Show>
     </>
+  );
+}
+
+/**
+ * Konkord: a user in a call's card: their picture, name,
+ * whether they stream, and the game they play with its time
+ */
+function CallMember(props: {
+  id: string;
+  streaming: boolean;
+  played?: { game: ActivityGame; since: number };
+}) {
+  const { t } = useLingui();
+  const user = usePerson(() => props.id);
+
+  return (
+    <Show when={user()}>
+      {(who) => (
+        <div class={activeRow} data-active-now={props.id}>
+          <Avatar
+            size={28}
+            src={who().animatedAvatarURL}
+            fallback={who().displayName}
+          />
+          <div class={css({ minWidth: 0, flexGrow: 1 })}>
+            <span class={memberName}>
+              <OverflowingText
+                class={css({ fontWeight: 600, fontSize: "14px" })}
+                title={who().displayName}
+              >
+                {who().displayName}
+              </OverflowingText>
+              <Show when={props.streaming}>
+                <span
+                  class={callLineStyle}
+                  title={t`Streaming`}
+                  data-active-streaming
+                >
+                  <Symbol size={16}>tv</Symbol>
+                </span>
+              </Show>
+            </span>
+            <Show when={props.played}>
+              {(played) => (
+                <span class={timeLine} data-active-game>
+                  <GameIcon game={played().game} size={16} />
+                  <OverflowingText title={played().game.name}>
+                    {played().game.name}
+                  </OverflowingText>
+                  <span class={css({ flexShrink: 0 })} data-active-time>
+                    · {playTime(Date.now() - played().since)}
+                  </span>
+                </span>
+              )}
+            </Show>
+          </div>
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -647,6 +761,21 @@ const activeRow = css({
   display: "flex",
   alignItems: "center",
   gap: "10px",
+  minWidth: 0,
+});
+
+const members = css({
+  display: "flex",
+  flexDirection: "column",
+  gap: "8px",
+  paddingTop: "10px",
+  borderTop: hairline,
+});
+
+const memberName = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "6px",
   minWidth: 0,
 });
 

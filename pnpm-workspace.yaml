@@ -21,6 +21,10 @@ overrides:
   # newer versions support scrolling ancestors in DOM
   # future todo: drop or fork solid-dnd-directive
   "svelte-dnd-action": "^0.9.79"
+  # Konkord: one copy only. Each copy numbers its own properties from 0, so
+  # with several the text box's highlighter read the wrong one and died at the
+  # first letter: no bold, italic, quotes… while writing
+  "@lezer/common": "1.5.7"
 
 patchedDependencies:
   livekit-client: patches/livekit-client.patch

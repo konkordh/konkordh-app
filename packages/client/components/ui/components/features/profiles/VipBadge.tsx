@@ -17,7 +17,9 @@ export function VipBadge(props: { userId?: string; size?: number }) {
     <Show when={cosmeticsOf(props.userId)?.vip}>
       <svg
         role="img"
-        aria-label="VIP"
+        aria-label="Apoiador"
+        // (shown by NativeTitles.tsx; a <title> inside is the browser's box)
+        ref={(svg) => svg.setAttribute("title", "Apoiador")}
         width={size()}
         height={size()}
         viewBox="0 0 24 24"
@@ -30,7 +32,6 @@ export function VipBadge(props: { userId?: string; size?: number }) {
           "vertical-align": "-0.15em",
         }}
       >
-        <title>VIP</title>
         <defs>
           <linearGradient id={gold} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color="#ffe08a" />

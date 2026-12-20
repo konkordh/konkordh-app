@@ -35,7 +35,33 @@ export function ImageViewerModal(
   }
 
   function onMouseWheel(event: WheelEvent) {
-    panzoom.zoom(panzoom.getScale() - event.deltaY / 1000);
+    // (a fast turn could ask below zero: no zoom at all then)
+    panzoom.zoom(Math.max(1, panzoom.getScale() - event.deltaY / 1000));
+  }
+
+  /**
+   * Konkord (the picture opened whole could be dragged off the
+   * screen): moved only while zoomed in, and then never further than its
+   * zoomed edges (it always fills the place it had at 100%); back at 100%
+   * it is in the middle again
+   */
+  function keepInside() {
+    const element = ref();
+    if (!element) return;
+    const scale = panzoom.getScale();
+    if (scale <= 1) {
+      const { x, y } = panzoom.getPan();
+      if (x || y) panzoom.pan(0, 0, { force: true, animate: false });
+      return;
+    }
+    // (moves are counted before the zoom, from the middle)
+    const limitX = (element.offsetWidth * (scale - 1)) / (2 * scale);
+    const limitY = (element.offsetHeight * (scale - 1)) / (2 * scale);
+    const { x, y } = panzoom.getPan();
+    const inX = Math.max(-limitX, Math.min(limitX, x));
+    const inY = Math.max(-limitY, Math.min(limitY, y));
+    if (inX !== x || inY !== y)
+      panzoom.pan(inX, inY, { force: true, animate: false });
   }
 
   createEffect(
@@ -44,15 +70,19 @@ export function ImageViewerModal(
       (ref) => {
         if (ref) {
           const zoom = Panzoom(ref, {
-            minScale: 0.1,
+            // Konkord: no smaller than it opens (nothing to see smaller)
+            minScale: 1,
             maxScale: 5,
             noBind: true,
+            panOnlyWhenZoomed: true,
           });
 
           panzoom = zoom;
 
           ref.addEventListener("pointerdown", onPointerDown);
           document.addEventListener("pointermove", panzoom.handleMove);
+          // (after every move or zoom, the buttons' too)
+          ref.addEventListener("panzoomchange", keepInside);
           document.addEventListener("pointerup", panzoom.handleUp);
           document.addEventListener("pointerleave", panzoom.handleUp);
           document.addEventListener("pointercancel", panzoom.handleUp);
@@ -62,6 +92,7 @@ export function ImageViewerModal(
             ref.removeEventListener("pointerdown", onPointerDown);
             document.removeEventListener("pointercancel", panzoom.handleUp);
             document.removeEventListener("pointermove", panzoom.handleMove);
+            ref.removeEventListener("panzoomchange", keepInside);
             document.removeEventListener("pointerup", panzoom.handleUp);
             document.removeEventListener("pointerleave", panzoom.handleUp);
             document.removeEventListener("wheel", onMouseWheel as never);

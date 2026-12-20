@@ -318,7 +318,9 @@ export const Banner = styled("div", {
     alignItems: "center",
     gap: "var(--gap-md)",
     padding: "var(--gap-md) var(--gap-lg)",
-    borderRadius: "var(--borderRadius-full)",
+    // Konkord: not a pill: on a phone the text takes several lines
+    // and a pill turned into a circle with the words spilling out of it
+    borderRadius: "var(--borderRadius-xl)",
     color: "var(--md-sys-color-on-surface)",
     background: "var(--md-sys-color-surface-container-highest)",
     boxShadow: "0 4px 16px #0006",

@@ -59,8 +59,10 @@ export function useServerCalls(server: () => Server) {
 /**
  * Konkord: friends in a call in any of our servers, kept up to date while used
  * ("Active Now" on the Home and Friends pages)
+ * @param withSelf also you, where you are in a call (in the
+ * card of his call with a user only the friend showed)
  */
-export function useFriendCalls(client: () => Client) {
+export function useFriendCalls(client: () => Client, withSelf = false) {
   const voiceChannels = createMemo(() =>
     client()
       .servers.toList()
@@ -86,7 +88,9 @@ export function useFriendCalls(client: () => Client) {
             })),
         ),
       })),
-      (id) => client().users.get(id)?.relationship === "Friend",
+      (id) =>
+        client().users.get(id)?.relationship === "Friend" ||
+        (withSelf && id === client().user?.id),
     ),
   );
 }

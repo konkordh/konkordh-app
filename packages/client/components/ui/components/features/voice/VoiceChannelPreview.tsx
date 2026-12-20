@@ -16,8 +16,8 @@ import {
 } from "solid-livekit-components";
 
 import { useLingui } from "@lingui/solid/macro";
-import { Track } from "livekit-client";
 import { Channel, VoiceParticipant } from "@stoat/lib";
+import { Track } from "livekit-client";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -107,12 +107,22 @@ function VariantLive(props: { channel: Channel }) {
   );
 
   // Konkord: whoever has been in the call the longest first (a rejoin goes last)
+  // (someone we just moved elsewhere shows there already: konkordVoice
+  // #expectMove)
   const byJoinTime = createMemo(() =>
-    [...tracks()].sort(
-      (a, b) =>
-        joinTime(a.participant.joinedAt?.getTime()) -
-        joinTime(b.participant.joinedAt?.getTime()),
-    ),
+    tracks()
+      .filter(
+        (track) =>
+          !konkordVoice.movingAway(
+            props.channel.id,
+            track.participant.identity,
+          ),
+      )
+      .sort(
+        (a, b) =>
+          joinTime(a.participant.joinedAt?.getTime()) -
+          joinTime(b.participant.joinedAt?.getTime()),
+      ),
   );
 
   // Konkord: people in the same channel but on the other voice server
@@ -123,9 +133,15 @@ function VariantLive(props: { channel: Channel }) {
   const stoatSide = () =>
     voice.provider() === "konkord"
       ? [...props.channel.voiceParticipants.values()].filter(
-          (p) => !live().has(p.userId) && isPerson(p.userId),
+          (p) =>
+            !live().has(p.userId) &&
+            isPerson(p.userId) &&
+            !konkordVoice.inOurCalls(p.userId),
         )
       : [];
+  // (someone we moved here, before their app arrives)
+  const arriving = () =>
+    konkordVoice.movingInto(props.channel.id).filter((p) => !live().has(p.id));
   const konkordSide = () =>
     voice.provider() === "stoat"
       ? sortByJoinTime(room()?.participants ?? []).filter(
@@ -152,6 +168,19 @@ function VariantLive(props: { channel: Channel }) {
     >
       <Base>
         <TrackLoop tracks={byJoinTime}>{() => <ParticipantLive />}</TrackLoop>
+        <For each={arriving()}>
+          {(participant) => (
+            <CommonUser
+              userId={participant.id}
+              speaking={false}
+              muted={participant.muted}
+              deafened={participant.deafened ?? false}
+              camera={participant.camera}
+              screenshare={participant.streaming}
+              server="konkord"
+            />
+          )}
+        </For>
         <For each={stoatSide()}>
           {(participant) => (
             <ParticipantPreview participant={participant} elsewhere />
@@ -203,8 +232,12 @@ function VariantKonkord(props: { channel: Channel }) {
   // is in a separate call; list them too, marked
   const stoatSide = () => {
     const ours = new Set(participants().map((p) => p.id));
+    // (and not someone on their way between our calls: inOurCalls)
     return [...props.channel.voiceParticipants.values()].filter(
-      (p) => !ours.has(p.userId) && isPerson(p.userId),
+      (p) =>
+        !ours.has(p.userId) &&
+        isPerson(p.userId) &&
+        !konkordVoice.inOurCalls(p.userId),
     );
   };
 
@@ -449,7 +482,7 @@ function CommonUser(props: {
           playing the same frame (still here and moving in the
           call looked out of step) */}
       <Avatar
-        size={PERSON_AVATAR}
+        size={IN_CALL_AVATAR}
         src={user().avatar}
         fallback={user().username}
         decoration={worn()?.decoration}
@@ -467,7 +500,9 @@ function CommonUser(props: {
       {/* Konkord: how long each person has been in the call isn't shown here,
           the channel shows the call's time (one place) and the list is in
           joining order */}
-      <Row gap="sm">
+      {/* Konkord: over a nameplate the muted/deafened icons
+          get lost in the art: a dark backing behind them then */}
+      <Row gap="sm" class={worn()?.nameplate ? onPlate : undefined}>
         <Show when={rest.elsewhere}>
           <Symbol
             size={16}
@@ -604,21 +639,54 @@ const Base = styled("div", {
   },
 });
 
+/** Konkord: the status icons over a nameplate (see above) */
+const onPlate = css({
+  position: "relative",
+  padding: "2px 5px",
+  borderRadius: "999px",
+  background: "rgba(10, 8, 24, 0.72)",
+  boxShadow: "0 0 0 1px rgba(255, 255, 255, 0.12)",
+  color: "var(--md-sys-color-on-surface)",
+  "&:empty": { display: "none" },
+});
+
+/**
+ * Konkord: people in a call, one under the other: their
+ * nameplates touching as before, the picture a bit smaller in the same
+ * height (decorations reaching the next one less)
+ */
+const IN_CALL_AVATAR = PERSON_AVATAR - 6;
+
 const previewUser = cva({
   base: {
-    padding: "var(--gap-sm)",
+    // (as tall as with PERSON_AVATAR and 4 px, the nameplate the same; a
+    // literal: the styles are read when building, an imported number isn't)
+    padding: "7px 4px",
     position: "relative", // ... <Ripple />
     display: "flex",
     gap: "var(--gap-md)",
     alignItems: "center",
     borderRadius: "var(--borderRadius-md)",
 
-    // Konkord: the ring fades out but lights up instantly
-    "& svg": {
-      outlineOffset: "1px",
-      outline: "2px solid transparent",
-      borderRadius: "var(--borderRadius-circle)",
-      transition: "outline-color .2s ease-out",
+    // Konkord: a green glow, no ring (a ring was taken for
+    // the picture's frame); lights up at once, fades out slowly. Behind the
+    // picture (the row's first 4 px in, IN_CALL_AVATAR wide) and over the
+    // nameplate; only its opacity changes (see AvatarOnly in ParticipantTile)
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      zIndex: -1,
+      left: "4px",
+      top: "calc(50% - 15px)",
+      width: "30px",
+      height: "30px",
+      borderRadius: "50%",
+      pointerEvents: "none",
+      boxShadow:
+        "0 0 10px 4px color-mix(in srgb, var(--konkord-speaking, #23a55a) 95%, transparent), 0 0 24px 9px color-mix(in srgb, var(--konkord-speaking, #23a55a) 60%, transparent), 0 0 44px 16px color-mix(in srgb, var(--konkord-speaking, #23a55a) 28%, transparent)",
+      opacity: 0,
+      willChange: "opacity",
+      transition: "opacity .9s steps(12)",
     },
   },
   variants: {
@@ -626,12 +694,7 @@ const previewUser = cva({
       true: {
         color: "var(--md-sys-color-on-surface)",
 
-        "& svg": {
-          outlineColor: "var(--konkord-speaking, #23a55a)",
-          boxShadow:
-            "0 0 8px 0 color-mix(in srgb, var(--konkord-speaking, #23a55a) 60%, transparent)",
-          transition: "none",
-        },
+        "&::after": { opacity: 1, transition: "opacity .1s ease-out" },
       },
     },
   },

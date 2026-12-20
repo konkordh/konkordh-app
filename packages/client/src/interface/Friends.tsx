@@ -4,13 +4,19 @@ import { Trans, useLingui } from "@lingui/solid/macro";
 import { useNavigate } from "@solidjs/router";
 import type { User } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
-import { VirtualContainer } from "@minht11/solid-virtual-container";
 import { styled } from "styled-system/jsx";
 
 import { UserContextMenu } from "@revolt/app";
 import { useClient } from "@revolt/client";
 import { useModals } from "@revolt/modal";
-import { Avatar, Header, OverflowingText, UserStatus, main } from "@revolt/ui";
+import {
+  Avatar,
+  Header,
+  OverflowingText,
+  PhotosOnHover,
+  UserStatus,
+  main,
+} from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
 import { HeaderIcon } from "./common/CommonHeader";
@@ -119,45 +125,47 @@ export function Friends() {
         </button>
       </Header>
 
-      <Body class={main()}>
-        <Column use:scrollable>
-          <Search>
-            <input
-              value={query()}
-              onInput={(e) => setQuery(e.currentTarget.value)}
-              placeholder={t`Search`}
-              aria-label={t`Search`}
-            />
-            <Symbol>search</Symbol>
-          </Search>
-
-          <Show when={page() === "online"}>
-            <People title={t`Online`} users={search(lists().online)} />
-          </Show>
-          <Show when={page() === "all"}>
-            <People title={t`All Friends`} users={search(lists().friends)} />
-          </Show>
-          <Show when={page() === "pending"}>
-            <People
-              title={t`Received requests`}
-              users={search(lists().incoming)}
-            />
-            <Show when={lists().outgoing.length}>
-              <People
-                title={t`Sent requests`}
-                users={search(lists().outgoing)}
+      <PhotosOnHover.Provider value={true}>
+        <Body class={main()}>
+          <Column use:scrollable>
+            <Search>
+              <input
+                value={query()}
+                onInput={(e) => setQuery(e.currentTarget.value)}
+                placeholder={t`Search`}
+                aria-label={t`Search`}
               />
-            </Show>
-          </Show>
-          <Show when={page() === "blocked"}>
-            <People title={t`Blocked`} users={search(lists().blocked)} />
-          </Show>
-        </Column>
+              <Symbol>search</Symbol>
+            </Search>
 
-        <ActiveNowColumn>
-          <ActiveNow />
-        </ActiveNowColumn>
-      </Body>
+            <Show when={page() === "online"}>
+              <People title={t`Online`} users={search(lists().online)} />
+            </Show>
+            <Show when={page() === "all"}>
+              <People title={t`All Friends`} users={search(lists().friends)} />
+            </Show>
+            <Show when={page() === "pending"}>
+              <People
+                title={t`Received requests`}
+                users={search(lists().incoming)}
+              />
+              <Show when={lists().outgoing.length}>
+                <People
+                  title={t`Sent requests`}
+                  users={search(lists().outgoing)}
+                />
+              </Show>
+            </Show>
+            <Show when={page() === "blocked"}>
+              <People title={t`Blocked`} users={search(lists().blocked)} />
+            </Show>
+          </Column>
+
+          <ActiveNowColumn>
+            <ActiveNow />
+          </ActiveNowColumn>
+        </Body>
+      </PhotosOnHover.Provider>
     </Base>
   );
 }

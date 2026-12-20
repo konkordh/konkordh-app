@@ -65,3 +65,48 @@ export function friendsInCalls<C>(
     (a, b) => Number(b.streaming) - Number(a.streaming),
   );
 }
+
+/**
+ * Konkord: friends in calls put together by call, one card
+ * per call: a call someone streams in first, then the bigger; inside each,
+ * the streamers first
+ * @param friends Friends in calls (friendsInCalls)
+ * @param key The call's id
+ * @returns One entry per call
+ */
+export function callGroups<C>(
+  friends: (CallPerson & { channel: C })[],
+  key: (channel: C) => string,
+): {
+  channel: C;
+  streaming: boolean;
+  people: (CallPerson & { channel: C })[];
+}[] {
+  const groups = new Map<
+    string,
+    { channel: C; streaming: boolean; people: (CallPerson & { channel: C })[] }
+  >();
+  for (const person of friends) {
+    const id = key(person.channel);
+    const group = groups.get(id) ?? {
+      channel: person.channel,
+      streaming: false,
+      people: [],
+    };
+    group.people.push(person);
+    group.streaming ||= person.streaming;
+    groups.set(id, group);
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      people: [...group.people].sort(
+        (a, b) => Number(b.streaming) - Number(a.streaming),
+      ),
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.streaming) - Number(a.streaming) ||
+        b.people.length - a.people.length,
+    );
+}

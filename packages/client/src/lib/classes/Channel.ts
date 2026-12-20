@@ -310,7 +310,11 @@ export class Channel {
     )
       return false;
 
-    const unread = this.#collection.client.channelUnreads.for(this);
+    // Konkord: Stoat hasn't said yet (see syncForOpening)
+    const { channelUnreads, options } = this.#collection.client;
+    if (options.syncUnreads && !channelUnreads.known) return false;
+
+    const unread = channelUnreads.for(this);
     return (
       (unread.lastMessageId ?? "0").localeCompare(this.lastMessageId) === -1 ||
       unread.messageMentionIds.size > 0

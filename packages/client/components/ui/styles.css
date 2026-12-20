@@ -333,6 +333,29 @@ body {
 :root[data-cosmetics-hover] svg:hover > g > [data-cosmetic-still] {
   display: none;
 }
+/* Konkord: in light mode an open profile card plays its effect,
+   frame and decoration only while the pointer is on the card (measured: an
+   open card still cost ~12 % of a core in light mode) */
+:root[data-cosmetics-hover]
+  [data-cosmetic-card]:not(:hover)
+  [data-animate]
+  > [data-cosmetic-anim] {
+  display: none;
+}
+:root[data-cosmetics-hover]
+  [data-cosmetic-card]:not(:hover)
+  [data-animate]
+  > [data-cosmetic-still] {
+  display: inline;
+}
+/* Konkord: animations resting (utils/sleep.ts: nobody looking, or another
+   program has the focus): every customization shows its still frame */
+:root[data-konkord-rest] [data-cosmetic-anim] {
+  display: none !important;
+}
+:root[data-konkord-rest] [data-cosmetic-still] {
+  display: inline !important;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-cosmetic-anim] {
     display: none !important;

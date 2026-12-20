@@ -43,13 +43,25 @@ if (process.platform === "linux" && process.env.FLATPAK_ID) {
   }
 }
 
+/**
+ * Konkord: a Chromium feature turned on or off besides the ones already given
+ * on the command line (setting the switch again would drop those)
+ */
+const addFeatures = (
+  list: "enable-features" | "disable-features",
+  names: string,
+) => {
+  const given = app.commandLine.getSwitchValue(list);
+  app.commandLine.appendSwitch(list, given ? `${given},${names}` : names);
+};
+
 // Konkord: Chromium hides the PC's local addresses from pages behind made-up
 // ".local" names and answers for them on the local network (UDP 5353, open
 // from the first moment). That listening port is what makes Windows Firewall
 // ask "allow Konkord on these networks?", and it asks again on every update:
 // the permission is tied to the program's folder, and each version installs
 // into a new one. Calls and streams only connect outwards and never needed it.
-app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns");
+addFeatures("disable-features", "WebRtcHideLocalIpsWithMdns");
 
 // Konkord: minimized or hidden, Chromium lowers the page's process to
 // background priority (Windows 11 also puts it in efficiency mode). The
@@ -92,10 +104,10 @@ if (acquiredLock) initEndLogging();
 // (which reads the file every time it is asked, and started without it).
 if (acquiredLock && forgiveOldCaptureFlag())
   log(
-    "capture on the graphics card: on again (turned off before the page sent even frames; given one more try)",
+    "capture on the graphics card: on again (given one more try)",
   );
 if (gpuCaptureOn()) {
-  app.commandLine.appendSwitch(
+  addFeatures(
     "enable-features",
     "ZeroCopyDesktopCapture,WebRtcAllowWgcUsingTexture",
   );

@@ -1,4 +1,3 @@
-import { createFlipGuard } from "./flipGuard";
 import {
   For,
   Show,
@@ -9,6 +8,7 @@ import {
   onCleanup,
 } from "solid-js";
 import { useIsMuted } from "solid-livekit-components";
+import { createFlipGuard } from "./flipGuard";
 
 import { createResizeObserver } from "@solid-primitives/resize-observer";
 
@@ -38,6 +38,17 @@ export function CallMembers(props: {
   members: Participant[];
   /** Konkord: biggest picture size (smaller rows, e.g. under a game) */
   maxSize?: number;
+  /**
+   * Konkord: a column beside a focused stream, top to bottom,
+   * whoever spoke last on top
+   */
+  vertical?: boolean;
+  /**
+   * Konkord: a row in a band of its own height (under a
+   * focused stream): the pictures as big as that height allows, their glow
+   * in it too
+   */
+  fitHeight?: boolean;
 }) {
   const voice = useVoice();
   const lastSpoke = new Map<string, number>();
@@ -63,12 +74,29 @@ export function CallMembers(props: {
     });
   });
 
+  /** In a column, whoever spoke last first (never spoke: as they came) */
+  const byLastSpoke = (ids: string[]) =>
+    props.vertical
+      ? [...ids].sort(
+          (a, b) => (lastSpoke.get(b) ?? 0) - (lastSpoke.get(a) ?? 0),
+        )
+      : ids;
+
   function spoke(speakers: Participant[]) {
     const now = Date.now();
     const talking = new Set(speakers.map((speaker) => speaker.identity));
     for (const id of talking) lastSpoke.set(id, now);
 
     setShown((previous) => {
+      const next = place(previous);
+      const sorted = byLastSpoke(next);
+      return sorted.every((id, index) => id === previous[index]) &&
+        sorted.length === previous.length
+        ? previous
+        : sorted;
+    });
+
+    function place(previous: string[]) {
       let next = previous;
       for (const id of talking) {
         if (!byId().has(id) || next.includes(id)) continue;
@@ -91,7 +119,7 @@ export function CallMembers(props: {
         next[oldest] = id;
       }
       return next;
-    });
+    }
   }
 
   createEffect(
@@ -104,31 +132,55 @@ export function CallMembers(props: {
 
   const hidden = () => Math.max(0, props.members.length - shown().length);
 
-  // Konkord: as big as the row allows, from MEMBER_MIN up to MEMBER_SIZE
-  const [width, setWidth] = createSignal(0);
+  // Konkord: as big as the row (or the column) allows, from MEMBER_MIN up to
+  // MEMBER_SIZE
+  const [length, setLength] = createSignal(0);
   let row!: HTMLDivElement;
   const useSize = createFlipGuard();
   createResizeObserver(
     () => row,
-    ({ width }) => {
-      if (useSize({ width, height: 0 })) setWidth(width);
+    ({ width, height }) => {
+      const along = props.vertical ? height : width;
+      if (useSize({ width: along, height: 0 })) setLength(along);
     },
   );
+  // (the band's height: the row's own grows with the pictures)
+  const [band, setBand] = createSignal(0);
+  createResizeObserver(
+    () => (props.fitHeight ? row.parentElement : undefined),
+    ({ height }) => setBand(height),
+  );
   const size = () => {
-    const biggest = props.maxSize ?? MEMBER_SIZE;
+    const biggest = Math.min(
+      props.maxSize ?? MEMBER_SIZE,
+      props.fitHeight && band() ? band() - 2 * GLOW : Infinity,
+    );
     const count = shown().length + (hidden() ? 1 : 0);
-    if (!count || !width()) return biggest;
-    const fit = Math.floor((width() - (count - 1) * MEMBER_GAP) / count);
+    if (!count || !length()) return biggest;
+    // the column also keeps room for the talking glow around each
+    const room = props.vertical ? 2 * GLOW : 0;
+    const fit = Math.floor(
+      (length() - (count - 1) * MEMBER_GAP) / count - room,
+    );
     return Math.max(Math.min(MEMBER_MIN, biggest), Math.min(biggest, fit));
   };
 
   return (
-    <Row ref={row} style={{ "--member-size": `${size()}px` }}>
+    <Row
+      ref={row}
+      vertical={props.vertical}
+      data-call-members={props.vertical ? "beside" : "below"}
+      style={{ "--member-size": `${size()}px` }}
+    >
       <For each={shown()}>
         {(id) => (
           <Show when={byId().get(id)} keyed>
             {(participant) => (
-              <Member participant={participant} size={size()} />
+              <Member
+                participant={participant}
+                size={size()}
+                vertical={props.vertical}
+              />
             )}
           </Show>
         )}
@@ -138,7 +190,7 @@ export function CallMembers(props: {
           class={more()}
           use:floating={{
             tooltip: {
-              placement: "top",
+              placement: props.vertical ? "left" : "top",
               content: `Mais ${hidden()} na chamada (aparecem quando falam)`,
             },
           }}
@@ -154,14 +206,24 @@ export function CallMembers(props: {
 const MEMBER_SIZE = 88;
 /** Konkord: smallest they get when many people share a narrow row */
 const MEMBER_MIN = 44;
-const MEMBER_GAP = 14;
+/** Konkord (the glow touched the next picture) */
+const MEMBER_GAP = 24;
+/**
+ * Konkord: room the talking glow takes around a picture (a
+ * bigger glow was cut off above and below by the row's edge)
+ */
+const GLOW = 24;
 
 /**
  * Konkord: one person: picture, ring while talking, deafened or muted mark;
  * right click has the same menu as people in the sidebar (volume, profile,
  * message)
  */
-function Member(props: { participant: Participant; size: number }) {
+function Member(props: {
+  participant: Participant;
+  size: number;
+  vertical?: boolean;
+}) {
   const voice = useVoice();
   const user = useUser(props.participant.identity);
   const speaking = useFastSpeaking(props.participant);
@@ -175,7 +237,10 @@ function Member(props: { participant: Participant; size: number }) {
     <div
       class={member({ speaking: speaking() })}
       use:floating={{
-        tooltip: { placement: "top", content: user().username },
+        tooltip: {
+          placement: props.vertical ? "left" : "top",
+          content: user().username,
+        },
         contextMenu: () => (
           <UserContextMenu user={user().user!} member={user().member} inVoice />
         ),
@@ -219,10 +284,24 @@ const Row = styled("div", {
     justifyContent: "center",
     alignItems: "center",
     gap: `${MEMBER_GAP}px`,
-    // room for the talking ring and its glow
-    minHeight: "calc(var(--member-size, 88px) + 16px)",
-    padding: "8px 0",
+    // room for the talking glow
+    minHeight: `calc(var(--member-size, 88px) + ${2 * GLOW}px)`,
+    padding: `${GLOW}px`,
     overflow: "hidden",
+  },
+  variants: {
+    // Konkord: a column beside a focused stream
+    vertical: {
+      true: {
+        flexDirection: "column",
+        justifyContent: "flex-start",
+        minHeight: 0,
+        minWidth: `calc(var(--member-size, 88px) + ${2 * GLOW}px)`,
+        // shares the side with the other videos
+        flex: "1 1 0",
+        padding: `${GLOW}px`,
+      },
+    },
   },
 });
 
@@ -232,15 +311,32 @@ const member = cva({
     display: "flex",
     flexShrink: 0,
     borderRadius: "50%",
-    boxShadow: "0 0 0 3px transparent",
-    transition: "box-shadow .1s ease-out, transform .15s ease-out",
+    transition: "transform .15s ease-out",
+
+    // Konkord: who talks stands out: a green glow (no ring: it
+    // was taken for the picture's frame), a bit bigger; within GLOW (it was
+    // cut off by the row's edge). Only its opacity changes
+    // (see AvatarOnly in ParticipantTile)
+    isolation: "isolate",
+    "&::after": {
+      content: '""',
+      position: "absolute",
+      inset: 0,
+      zIndex: -1,
+      borderRadius: "50%",
+      pointerEvents: "none",
+      boxShadow:
+        "0 0 8px 3px color-mix(in srgb, var(--konkord-speaking, #23a55a) 95%, transparent), 0 0 16px 6px color-mix(in srgb, var(--konkord-speaking, #23a55a) 55%, transparent), 0 0 24px 8px color-mix(in srgb, var(--konkord-speaking, #23a55a) 25%, transparent)",
+      opacity: 0,
+      willChange: "opacity",
+      transition: "opacity .9s steps(12)",
+    },
   },
   variants: {
-    // Konkord: who talks stands out: thicker ring, glow, a bit bigger
     speaking: {
       true: {
-        boxShadow: "0 0 0 3px #23a55a, 0 0 16px 2px rgba(35, 165, 90, .55)",
         transform: "scale(1.06)",
+        "&::after": { opacity: 1, transition: "opacity .1s ease-out" },
       },
     },
   },

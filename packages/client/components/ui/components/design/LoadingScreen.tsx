@@ -1,8 +1,8 @@
 import { Trans, useLingui } from "@lingui/solid/macro";
 import {
+  type JSXElement,
   For,
   JSX,
-  type JSXElement,
   Show,
   createEffect,
   createSignal,
@@ -28,6 +28,8 @@ import {
   STUCK_AFTER_MS,
   checkConnection,
   explainConnection,
+  forPhone,
+  onPhone,
   stageText,
   stuckReportText,
 } from "./connectionCheck";
@@ -149,8 +151,14 @@ export function LoadingScreen(props: {
   // everything answering yet not open: calm at first, "close it" only later
   const advice = () => {
     const what = found();
-    if (what !== "stuck") return what;
-    return now() - openedAt < STUCK_AFTER_MS ? SLOW_START_ADVICE : STUCK_ADVICE;
+    const said =
+      what !== "stuck"
+        ? what
+        : now() - openedAt < STUCK_AFTER_MS
+          ? SLOW_START_ADVICE
+          : STUCK_ADVICE;
+    // Konkord: a phone has no PC, Windows settings or tray icon
+    return said && onPhone() ? forPhone(said) : said;
   };
   const currentStage = (): LoadingStage =>
     props.stage?.() ?? {

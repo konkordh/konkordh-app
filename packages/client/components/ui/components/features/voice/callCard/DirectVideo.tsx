@@ -26,19 +26,34 @@ export function DirectVideo(props: {
   });
 
   onMount(() => {
+    // Konkord: off the screen counts as not shown. The phone slides
+    // the call aside (the chat, the channel list) without removing it, and
+    // the stream kept coming at full size for nobody (264 kbps, Android app)
+    let onScreen = true;
     const report = () =>
       voice.reportDirectSize(
         props.identity,
         video,
-        video.clientHeight * (window.devicePixelRatio || 1),
+        onScreen ? video.clientHeight * (window.devicePixelRatio || 1) : 0,
         props.camera,
       );
     const observer = new ResizeObserver(report);
     observer.observe(video);
+    const seen =
+      typeof IntersectionObserver === "function"
+        ? new IntersectionObserver((entries) => {
+            const last = entries[entries.length - 1];
+            if (!last || last.isIntersecting === onScreen) return;
+            onScreen = last.isIntersecting;
+            report();
+          })
+        : undefined;
+    seen?.observe(video);
     report();
 
     onCleanup(() => {
       observer.disconnect();
+      seen?.disconnect();
       voice.reportDirectSize(props.identity, video, 0, props.camera);
       video.srcObject = null;
     });

@@ -10,7 +10,6 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { styled } from "styled-system/jsx";
 import { Modals } from "../types";
 
-import { openVipScreen } from "@revolt/ui/components/features/voice/callCard/StreamQualityMenu";
 import { StreamQualityChoice } from "./StreamQualityChoice";
 
 export function ScreenSharePickerModal(
@@ -167,12 +166,6 @@ export function ScreenSharePickerModal(
               qualities={props.qualities}
               value={group.controls.qualityName.value}
               onChange={(name) => group.controls.qualityName.setValue(name)}
-              onVip={() => {
-                // Konkord: going to buy VIP cancels this stream's start
-                props.onCancel();
-                props.onClose();
-                openVipScreen();
-              }}
             />
           </Show>
           <Form2.Checkbox control={group.controls.audio}>

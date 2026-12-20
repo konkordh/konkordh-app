@@ -316,6 +316,23 @@ export async function getAndroidScreenStream(
 }
 
 /**
+ * Konkord: the stream sizes the phone offers: 720p and 1080p, at 30 FPS (the
+ * capture never goes past 30, ScreenCaptureService.java; 1440p and 60 FPS only
+ * cost the phone's battery and data)
+ */
+export const PHONE_STREAM_HEIGHTS = [720, 1080] as const;
+
+/** The height picked for the next capture (the live code's quality, see state.tsx) */
+let nextHeight = 720;
+export function setAndroidScreenHeight(height: number) {
+  nextHeight = height >= 1080 ? 1080 : 720;
+}
+/** The height of the capture running (or the next one) */
+export function androidScreenHeight() {
+  return nextHeight;
+}
+
+/**
  * Makes navigator.mediaDevices.getDisplayMedia exist in the Android app, so the live code
  * (LiveKit setScreenShareEnabled, state.tsx) works unchanged. Call once at startup, BEFORE
  * the wrapper in rtc/index.ts reads navigator.mediaDevices.getDisplayMedia.
@@ -325,6 +342,11 @@ export function installAndroidScreen() {
   const md = navigator.mediaDevices;
   if (!md || typeof md.getDisplayMedia === "function") return;
   md.getDisplayMedia = (opts?: DisplayMediaStreamOptions) =>
-    // The size is the app's (720p30); only "with sound or not" is taken from the caller
-    getAndroidScreenStream({ audio: !!opts?.audio });
+    // The size is the one picked (setAndroidScreenHeight), at 30 FPS; only
+    // "with sound or not" is taken from the caller
+    getAndroidScreenStream({
+      audio: !!opts?.audio,
+      width: Math.round((nextHeight * 16) / 9),
+      height: nextHeight,
+    });
 }

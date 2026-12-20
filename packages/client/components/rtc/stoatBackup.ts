@@ -32,15 +32,19 @@ import { Accessor, createSignal } from "solid-js";
 import {
   type DisconnectReason,
   type LocalTrackPublication,
+  type LocalVideoTrack,
   type RemoteParticipant,
   type RemoteTrack,
   type RemoteTrackPublication,
+  BackupCodecPolicy,
   Room,
   RoomEvent,
   Track,
 } from "livekit-client";
 
 import type { DirectSound } from "./directStream";
+import { prefersH264Encoding } from "./h264Hardware";
+import { keepParameterSets } from "./keepParameterSets";
 import {
   type HealthSample,
   HEALTH_EVERY_MS,
@@ -59,6 +63,8 @@ export const BACKUP_TOPIC = "konkord-backup";
 export const BACKUP_HEIGHT = 720;
 export const BACKUP_FPS = 30;
 export const BACKUP_BITRATE = 2_500_000;
+/** what livekit leaves on a picture it holds in Firefox (LocalVideoTrack.ts) */
+const LIVEKIT_HELD_BITRATE = 10;
 
 /**
  * Stoat takes out of its call whoever publishes video over its limits
@@ -282,6 +288,12 @@ const IDLE_MS = 20_000;
 const ASK_AGAIN_MS = 5000;
 /** No copy this long after asking: given up (said on the tile) */
 const GIVE_UP_MS = 45_000;
+/**
+ * Konkord: the copy's track came and
+ * no frame decoded; it was counted as through Stoat all the same. Counted when
+ * a frame shows, a failure ("media") after this long without one.
+ */
+const PICTURE_MS = 20_000;
 /** The direct picture back this long: the copy through Stoat is let go */
 const DIRECT_SETTLE_MS = 5000;
 /** Joining Stoat's call failed: tried again after this, then longer */
@@ -306,7 +318,7 @@ type Asked = {
 type QualityUpdate = {
   trackSid?: string;
   subscribedQualities?: { enabled?: boolean }[];
-  subscribedCodecs?: { qualities?: { enabled?: boolean }[] }[];
+  subscribedCodecs?: { codec?: string; qualities?: { enabled?: boolean }[] }[];
 };
 type QualityEvents = {
   on: (
@@ -331,6 +343,10 @@ export class StoatBackup {
   #onProblem?: (name: string, message: string) => void;
   /** Konkord: the once-a-minute look at each stream watched through Stoat */
   #healthTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Konkord: copies whose first frame is awaited before they count */
+  #pictureTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Receivers of the copies we watch, for the stats panel */
+  #receivers = new Map<string, RTCRtpReceiver>();
 
   /** Stoat's call, while either side needs it */
   #stoat?: Room;
@@ -360,6 +376,10 @@ export class StoatBackup {
   #audienceTimer?: ReturnType<typeof setTimeout>;
   /** copies someone on Stoat's call took (Stoat tells only the first time) */
   #taken = new Set<string>();
+  /** Konkord: of those, the ones only taken in VP8 (see refuseH264): the
+   * H.264 one stays off. Sent all the same, it took the VP8 one's share of
+   * the link: 3 FPS on the only viewer's screen */
+  #onlyVp8 = new Set<string>();
   #published: LocalTrackPublication[] = [];
   /** when Stoat's app is looked at again (only it takes the copy) */
   #lookTimer?: ReturnType<typeof setTimeout>;
@@ -615,12 +635,13 @@ export class StoatBackup {
       const streams = new Map(this.streams());
       streams.set(identity, new MediaStream([track.mediaStreamTrack]));
       this.#setStreams(streams);
+      if (track.receiver) this.#receivers.set(identity, track.receiver);
       // (someone only on Stoat's app: their stream is there, nothing to count)
       if (!asked) return;
-      if (this.status().get(identity) !== "on")
-        this.#onResult?.(true, Date.now() - asked.since);
+      const first = this.status().get(identity) !== "on";
       this.#mark(identity, "on");
       this.#watchHealth(identity, track);
+      if (first) this.#countWhenShown(identity, track, asked.since);
       console.info("[konkord] stream through Stoat on", identity);
     } else if (pub.source === Track.Source.ScreenShareAudio) {
       this.#setSounds([
@@ -642,6 +663,13 @@ export class StoatBackup {
         this.sounds().filter((s) => s.identity !== participant.identity),
       );
   };
+
+  /** Receiver of a copy we watch through Stoat (stats panel) */
+  receiver(identity: string) {
+    return this.streams().has(identity)
+      ? this.#receivers.get(identity)
+      : undefined;
+  }
 
   #watchHealth(identity: string, track: RemoteTrack) {
     this.#stopHealth(identity);
@@ -676,10 +704,48 @@ export class StoatBackup {
   #stopHealth(identity: string) {
     clearTimeout(this.#healthTimers.get(identity));
     this.#healthTimers.delete(identity);
+    clearTimeout(this.#pictureTimers.get(identity));
+    this.#pictureTimers.delete(identity);
+  }
+
+  /** Konkord: counted through Stoat once a frame decodes (see PICTURE_MS) */
+  #countWhenShown(identity: string, track: RemoteTrack, since: number) {
+    const receiver = track.receiver;
+    if (!receiver) return void this.#onResult?.(true, Date.now() - since);
+    const started = Date.now();
+    const current = () =>
+      !this.#closed &&
+      this.streams().get(identity)?.getVideoTracks?.()[0] ===
+        track.mediaStreamTrack;
+    const check = async () => {
+      this.#pictureTimers.delete(identity);
+      if (!current()) return;
+      let decoded = 0;
+      let bytes = 0;
+      (await receiver.getStats().catch(() => undefined))?.forEach((stat) => {
+        if (stat.type === "inbound-rtp" && stat.kind === "video") {
+          decoded = stat.framesDecoded ?? 0;
+          bytes = stat.bytesReceived ?? 0;
+        }
+      });
+      if (!current()) return;
+      if (decoded > 0) return void this.#onResult?.(true, Date.now() - since);
+      if (Date.now() - started >= PICTURE_MS) {
+        this.#onResult?.(false, Date.now() - since, "media");
+        this.#problem(
+          "StoatBackupNoPicture",
+          `${Math.round(bytes / 1024)} kB arrived, no frame decoded`,
+        );
+        return;
+      }
+      this.#pictureTimers.set(identity, setTimeout(check, 1000));
+    };
+    this.#pictureTimers.set(identity, setTimeout(check, 1000));
   }
 
   #dropStream(identity: string) {
     this.#stopHealth(identity);
+    this.#receivers.delete(identity);
     if (this.streams().has(identity)) {
       const streams = new Map(this.streams());
       streams.delete(identity);
@@ -701,9 +767,6 @@ export class StoatBackup {
    * call of this channel: our stream goes up there for them too
    */
   setAudience(present: boolean) {
-    // (Firefox may not hold a copy the way it is held here, see #sending:
-    // no copy for Stoat's app from it)
-    if (/firefox/i.test(navigator.userAgent)) present = false;
     if (this.#closed) return;
     // (gone: only after a while, someone dropping out of Stoat's call for a
     // moment doesn't take the copy down and up again)
@@ -870,7 +933,16 @@ export class StoatBackup {
       const copy = await stoat.localParticipant.publishTrack(video, {
         source: Track.Source.ScreenShare,
         simulcast: false,
-        videoEncoding: {
+        // Konkord (a user's stream at 5-15 FPS through Stoat):
+        // H.264 as our own stream (state.tsx), on the GPU; LiveKit's VP8
+        // default went out encoded on the processor, which a game keeps busy
+        videoCodec: prefersH264Encoding() ? "h264" : "vp8",
+        // (a viewer without H.264 gets VP8 beside it: the default policy moves
+        // everyone to VP8 for good, see refuseH264)
+        backupCodecPolicy: BackupCodecPolicy.SIMULCAST,
+        // (a screen's own field: livekit ignores videoEncoding for it and
+        // took its default, 15 FPS: every copy went out at 15)
+        screenShareEncoding: {
           maxBitrate: BACKUP_BITRATE,
           maxFramerate: BACKUP_FPS,
         },
@@ -1139,7 +1211,13 @@ export class StoatBackup {
     const on = this.#needers.size > 0 || taken;
     this.#setGoing(on);
     this.#planLook(taken && !this.#needers.size);
-    for (const own of this.#published) await this.#sending(own, on);
+    for (const own of this.#published) {
+      // (the format it really went up in: Firefox's only one is VP8)
+      const unused =
+        this.#onlyVp8.has(own.trackSid) &&
+        (own.track as LocalVideoTrack | undefined)?.codec === "h264";
+      await this.#sending(own, on && !unused);
+    }
   }
 
   /**
@@ -1156,6 +1234,14 @@ export class StoatBackup {
     ].some((quality) => quality.enabled);
     if (taken) this.#taken.add(update.trackSid);
     else this.#taken.delete(update.trackSid);
+    const inCodec = (codec: string) =>
+      update.subscribedCodecs?.some(
+        (one) =>
+          one.codec?.toLowerCase() === codec &&
+          one.qualities?.some((quality) => quality.enabled),
+      );
+    if (inCodec("vp8") && !inCodec("h264")) this.#onlyVp8.add(update.trackSid);
+    else this.#onlyVp8.delete(update.trackSid);
     void this.#applySending();
   };
 
@@ -1185,7 +1271,15 @@ export class StoatBackup {
     if (!params.encodings?.length) return;
     if (params.encodings.every((encoding) => encoding.active !== false) === on)
       return;
-    for (const encoding of params.encodings) encoding.active = on;
+    for (const encoding of params.encodings) {
+      encoding.active = on;
+      // (in Firefox livekit holds a picture by asking for a tiny one too, and
+      // only undoes it when it is the one that turns it on again)
+      if (on && encoding.maxBitrate === LIVEKIT_HELD_BITRATE) {
+        encoding.maxBitrate = BACKUP_BITRATE;
+        encoding.scaleResolutionDownBy = 1;
+      }
+    }
     await sender.setParameters(params).catch(() => {});
   }
 
@@ -1201,6 +1295,9 @@ export class StoatBackup {
       stoat = new Room({ adaptiveStream: false, dynacast: true });
       const room = stoat;
       room.on(RoomEvent.LocalTrackPublished, this.#onStoatRepublished);
+      // (a copy from an AMD card had no picture for who took it late; set
+      // as the sender is made, before its first key frame)
+      room.localParticipant.on("localSenderCreated", keepParameterSets);
       room.on(RoomEvent.TrackPublished, this.#onStoatPublished);
       room.on(RoomEvent.TrackSubscribed, this.#onStoatSubscribed);
       room.on(RoomEvent.TrackUnsubscribed, this.#onStoatUnsubscribed);

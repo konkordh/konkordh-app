@@ -103,11 +103,15 @@ export type InviteEntry = {
   again: number;
 };
 
-/** Konkord: a VIP plan for sale (prices from our server only) */
+/** Konkord: a plan for sale (prices from our server only): the
+ * Apoiador, whose amount is the buyer's (`open`), from `cents` up */
 export type VipPlan = {
   id: string;
   days: number;
   cents: number;
+  /** the amount is the buyer's, from `cents` (the lowest now) to `max` */
+  open?: boolean;
+  max?: number;
   /** boleto accepted (the year plan) */
   boleto?: boolean;
 };
@@ -167,6 +171,14 @@ export type FriendsActivity = {
 /**
  * Who is in a call on our voice server (Stoat doesn't know about these calls)
  */
+/**
+ * Konkord: someone who left one of our calls this long ago is still taken as
+ * moving between calls (their Stoat side may come and go meanwhile)
+ */
+const JUST_LEFT_MS = 10_000;
+/** someone we moved shows in the new call this long at most before their app does */
+const MOVE_SHOWN_MS = 8_000;
+
 export type RoomInfo = {
   /** When the call started (ms since epoch) */
   since: number;
@@ -181,11 +193,6 @@ export type RoomInfo = {
     deafened?: boolean;
     /** Konkord: streamer ids this person watches (newer gateways) */
     watching?: string[];
-    /**
-     * Konkord: their plan, decided by the server (newer gateways); the apps
-     * watching their stream hold it to the plan (streamPlan.ts)
-     */
-    vip?: boolean;
   }[];
   /** Stream previews by streamer identity (JPEG data URLs) */
   thumbnails: Record<string, string>;
@@ -320,6 +327,16 @@ class KonkordVoiceGateway {
 
   rooms: Accessor<Record<string, RoomInfo>>;
   #setRooms: (rooms: Record<string, RoomInfo>) => void;
+  /** the calls as last given, before #withMoves */
+  #told: Record<string, RoomInfo> = {};
+  /** people moved by us, on their way (see #expectMove) */
+  #moving = new Map<
+    string,
+    { to: string; until: number; person: RoomInfo["participants"][number] }
+  >();
+  /** who left one of our calls lately, until when (see inOurCalls) */
+  #justLeft: Accessor<ReadonlyMap<string, number>>;
+  #setJustLeft: (left: ReadonlyMap<string, number>) => void;
   #watchedRooms = new Map<string, number>();
   /**
    * Konkord: our conversations
@@ -370,22 +387,12 @@ class KonkordVoiceGateway {
   askAge: Accessor<boolean>;
   setAskAge: (ask: boolean) => void;
 
-  /**
-   * Konkord: VIP on our server's list: streams up to 1440p 60 (everyone
-   * else 720p or 1080p at 30). Only the streamer needs it.
-   */
-  vip: Accessor<boolean>;
-  #setVip: (vip: boolean) => void;
-
   constructor() {
     const [updateRequired, setUpdateRequired] = createSignal<
       "site" | "desktop" | undefined
     >();
     this.updateRequired = updateRequired;
     this.#setUpdateRequired = setUpdateRequired;
-    const [vip, setVip] = createSignal(false);
-    this.vip = vip;
-    this.#setVip = setVip;
     const [age, setAge] = createSignal<AgeInfo>();
     this.age = age;
     this.#setAge = setAge;
@@ -408,7 +415,17 @@ class KonkordVoiceGateway {
 
     const [rooms, setRooms] = createSignal<Record<string, RoomInfo>>({});
     this.rooms = rooms;
-    this.#setRooms = setRooms;
+    this.#setRooms = (next) => {
+      this.#told = next;
+      const shown = this.#withMoves(next);
+      this.#noteLeft(rooms(), shown);
+      setRooms(shown);
+    };
+    const [justLeft, setJustLeft] = createSignal<ReadonlyMap<string, number>>(
+      new Map(),
+    );
+    this.#justLeft = justLeft;
+    this.#setJustLeft = setJustLeft;
     const [calls, setCalls] = createSignal<{
       channels: string[];
       rooms: Record<string, RoomInfo>;
@@ -630,7 +647,6 @@ class KonkordVoiceGateway {
   accountChanged() {
     this.#setAge(undefined);
     this.#setDenied(new Set());
-    this.#setVip(false);
     this.#passSession = undefined;
     this.#setPictures({});
   }
@@ -1116,9 +1132,11 @@ class KonkordVoiceGateway {
   }
 
   /** A new order: the Mercado Pago page to pay it */
-  async vipOrder(plan: string) {
+  async vipOrder(plan: string, cents?: number) {
     const answer = await this.#pay<{ order: string; url: string }>("order", {
       plan,
+      // (the Apoiador: the amount chosen; our server checks it)
+      ...(cents === undefined ? {} : { cents }),
     });
     // (only Mercado Pago's own page is ever opened)
     if (
@@ -1200,9 +1218,7 @@ class KonkordVoiceGateway {
       if (!response.ok) return { ok: false };
       const body = (await response.json().catch(() => ({}))) as {
         starter?: unknown;
-        vip?: unknown;
       };
-      if (this.#session() === token) this.#setVip(body.vip === true);
       // the starter group's invite, handed out once per account
       const starter =
         typeof body.starter === "string" &&
@@ -1559,22 +1575,46 @@ class KonkordVoiceGateway {
   }
 
   /**
-   * Konkord: whether someone in a call here has VIP, as the server said
-   * (undefined: not known, e.g. an older gateway or the call not listed yet)
+   * Konkord (someone moved to another call showed for a while
+   * with the "on another voice server" mark): every Konkordh app in a call
+   * is also in that channel's call on Stoat's server (stoatBridge.ts), and
+   * that side leaves and arrives at its own pace. Someone in one of our
+   * calls, or in one a moment ago (moving, switching), is no one "only on
+   * Stoat": their Stoat side is that copy
    */
-  vipOf(channelId: string, userId: string): boolean | undefined {
-    return this.rooms()[channelId]?.participants.find(
-      (participant) => participant.id === userId,
-    )?.vip;
+  inOurCalls(userId: string) {
+    return (
+      Object.values(this.rooms()).some((room) =>
+        room.participants.some((p) => p.id === userId),
+      ) || (this.#justLeft().get(userId) ?? 0) > Date.now()
+    );
   }
 
-  /**
-   * Konkord: our own plan as the call's list says it (VIP bought or over
-   * while in a call), as /member says it on joining. Only the stream menu
-   * reads it: the server's word is what the others hold our stream to
-   */
-  serverSaysVip(vip: boolean) {
-    this.#setVip(vip);
+  /** who left our calls in this change: in transit for JUST_LEFT_MS */
+  #noteLeft(before: Record<string, RoomInfo>, after: Record<string, RoomInfo>) {
+    const still = new Set(
+      Object.values(after).flatMap((room) => room.participants.map((p) => p.id)),
+    );
+    const gone = Object.values(before)
+      .flatMap((room) => room.participants.map((p) => p.id))
+      .filter((id) => !still.has(id));
+    if (!gone.length) return;
+    const now = Date.now();
+    const next = new Map(
+      [...this.#justLeft()].filter(([, until]) => until > now),
+    );
+    for (const id of gone) next.set(id, now + JUST_LEFT_MS);
+    this.#setJustLeft(next);
+    // (after it, whoever is still only on Stoat's side shows, marked)
+    setTimeout(
+      () =>
+        this.#setJustLeft(
+          new Map(
+            [...this.#justLeft()].filter(([, until]) => until > Date.now()),
+          ),
+        ),
+      JUST_LEFT_MS + 50,
+    );
   }
 
   /**
@@ -1631,7 +1671,88 @@ class KonkordVoiceGateway {
     userId: string,
     channelId: string,
   ): Promise<"ok" | "denied" | "error"> {
-    return this.#memberAction("move", userId, channelId);
+    const result = await this.#memberAction("move", userId, channelId);
+    if (result === "ok") this.#expectMove(userId, channelId);
+    return result;
+  }
+
+  /**
+   * Konkord: the gateway took the
+   * move; the person's app switches calls in a second or two, and only then
+   * would the list show it. Shown in the new call now, until the gateway
+   * says so too (or MOVE_SHOWN_MS passed: their app never went)
+   */
+  #expectMove(userId: string, channelId: string) {
+    const person = Object.values(this.rooms())
+      .flatMap((room) => room.participants)
+      .find((p) => p.id === userId);
+    if (!person) return;
+    this.#moving.set(userId, {
+      to: channelId,
+      until: Date.now() + MOVE_SHOWN_MS,
+      person,
+    });
+    this.#setRooms(this.rooms());
+    // (not a new question: the gateway may hold it 25 s while nothing changed;
+    // back to what it said last)
+    setTimeout(() => this.#setRooms(this.#told), MOVE_SHOWN_MS + 50);
+  }
+
+  /**
+   * Someone we moved out of this call, while their app is still in it (the
+   * call we are in lists them from the call itself: shown in the new one only)
+   */
+  movingAway(channelId: string, userId: string) {
+    // (read for the change: #expectMove sets the rooms again)
+    this.rooms();
+    const move = this.#moving.get(userId);
+    return !!move && move.to !== channelId && move.until > Date.now();
+  }
+
+  /** Someone we moved into this call, before their app is in it */
+  movingInto(channelId: string) {
+    const now = Date.now();
+    return (this.rooms()[channelId]?.participants ?? []).filter((p) => {
+      const move = this.#moving.get(p.id);
+      return move?.to === channelId && move.until > now;
+    });
+  }
+
+  /** the people being moved, shown where they are going */
+  #withMoves(rooms: Record<string, RoomInfo>) {
+    let result = rooms;
+    const now = Date.now();
+    for (const [userId, { to, until, person: before }] of this.#moving) {
+      const there = result[to]?.participants.some((p) => p.id === userId);
+      const elsewhere = Object.entries(result).filter(
+        ([id, room]) =>
+          id !== to && room.participants.some((p) => p.id === userId),
+      );
+      // (the gateway shows them there and nowhere else: done)
+      if (until < now || (there && !elsewhere.length)) {
+        this.#moving.delete(userId);
+        if (until < now) continue;
+      }
+      if (!elsewhere.length && there) continue;
+      // (between the two calls the gateway lists them nowhere: as they were)
+      const person =
+        result[to]?.participants.find((p) => p.id === userId) ??
+        elsewhere[0]?.[1].participants.find((p) => p.id === userId) ??
+        before;
+      result = { ...result };
+      for (const [id, room] of elsewhere) {
+        const participants = room.participants.filter((p) => p.id !== userId);
+        if (participants.length) result[id] = { ...room, participants };
+        else delete result[id];
+      }
+      if (!there) {
+        const room = result[to];
+        result[to] = room
+          ? { ...room, participants: [...room.participants, person] }
+          : { since: now, participants: [person], thumbnails: {} };
+      }
+    }
+    return result;
   }
 
   /**

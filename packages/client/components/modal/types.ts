@@ -251,6 +251,8 @@ export type Modals =
   | {
       type: "invite";
       invite: PublicChannelInvite;
+      /** Konkord: where to go once in (a channel's path), not the group's start */
+      then?: string;
     }
   | {
       type: "settings";

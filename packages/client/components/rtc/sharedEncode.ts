@@ -2,7 +2,9 @@ import { decodesLocally } from "./encoderCheck";
 import { captureOf } from "./evenFrames";
 import { prefersH264Encoding } from "./h264Hardware";
 import { ParameterSets } from "./h264ParameterSets";
+import { MemoryFrames } from "./memoryFrames";
 import { HIGH_SHARE } from "./streamBitrates";
+import { cardBusy } from "./streamInfo";
 
 /**
  * Konkord: one encode of our stream for every direct viewer.
@@ -57,6 +59,14 @@ const LEVEL_MAX_PIXEL_RATE = 983_040 * 256;
 const NO_RATE_DROPPED = 0.2;
 /** ...in this many readings in a row: the card can't keep up (see #watchNoRate) */
 const NO_RATE_BEHIND_READINGS = 3;
+/** Konkord: busy this many readings in a row: frames go through memory */
+const BUSY_READINGS = 2;
+/** Konkord: …this many in a row without gaining from it: undone for good */
+const NO_GAIN_READINGS = 3;
+/** Konkord: …this many in a row with the card quick again: back to it */
+const CALM_READINGS = 10;
+/** Konkord: a frame's way to memory under this: the card is quick again (ms) */
+const CALM_WAIT_MS = 15;
 
 export function sharedEncodeSupported() {
   return (
@@ -64,8 +74,83 @@ export function sharedEncodeSupported() {
     typeof MediaStreamTrackProcessor === "function" &&
     typeof RTCRtpSender !== "undefined" &&
     "createEncodedStreams" in RTCRtpSender.prototype &&
-    prefersH264Encoding()
+    prefersH264Encoding() &&
+    canSendH264() &&
+    h264Agreeable()
   );
+}
+
+const isH264 = (codec: RTCRtpCodec) =>
+  codec.mimeType.toLowerCase() === "video/h264";
+
+/**
+ * Konkord: only H.264 on this connection, Constrained Baseline first (the
+ * profile the shared encode makes, every browser decodes it). The send list
+ * first, else the receive list: Android's WebView refuses its own send list
+ * ("Missing codec from recv codec capabilities"), and the refusal
+ * left VP8 agreed with H.264 frames put in (viewer decoded nothing)
+ * @returns false when the browser refuses both
+ */
+export function preferOnlyH264(transceiver: RTCRtpTransceiver) {
+  if (!transceiver.setCodecPreferences) return false;
+  const rank = (codec: RTCRtpCodec) =>
+    /profile-level-id=42e0/i.test(codec.sdpFmtpLine ?? "") ? 0 : 1;
+  for (const caps of [
+    RTCRtpSender.getCapabilities?.("video"),
+    RTCRtpReceiver.getCapabilities?.("video"),
+  ]) {
+    const h264 = (caps?.codecs ?? [])
+      .filter(isH264)
+      .sort((a, b) => rank(a) - rank(b));
+    if (!h264.length) continue;
+    try {
+      transceiver.setCodecPreferences(h264);
+      return true;
+    } catch {
+      // the next list
+    }
+  }
+  return false;
+}
+
+/**
+ * Konkord: a connection here can be held to H.264, found once at start on a
+ * connection that never connects: the offer must still carry the video.
+ * Android's WebView 124 sends H.264 only at level 4.1 and receives it only at
+ * 3.1, wants each codec in both lists, and drops the video altogether.
+ * Unknown yet: not used.
+ */
+let agreeable: boolean | undefined;
+async function probeH264() {
+  let pc: RTCPeerConnection | undefined;
+  try {
+    pc = new RTCPeerConnection();
+    const held = preferOnlyH264(
+      pc.addTransceiver("video", { direction: "sendonly" }),
+    );
+    const { sdp = "" } = await pc.createOffer();
+    agreeable = held && /^m=video [1-9]/m.test(sdp) && /H264\//.test(sdp);
+  } catch {
+    agreeable = false;
+  }
+  pc?.close();
+}
+if (typeof RTCPeerConnection === "function" && typeof window !== "undefined")
+  void probeH264();
+function h264Agreeable() {
+  return agreeable === true;
+}
+
+/**
+ * Konkord: the browser sends H.264 at all (Chrome on phones without it for
+ * calls offers only VP8/VP9). Without it the connection agreed VP8 and got
+ * the shared H.264 frames put in, which the viewer could never decode;
+ * see also h264Agreeable
+ */
+export function canSendH264(
+  capabilities = RTCRtpSender.getCapabilities?.("video"),
+) {
+  return !!capabilities?.codecs.some(isH264);
 }
 
 type Chunk = { data: ArrayBuffer; key: boolean; at: number };
@@ -179,7 +264,7 @@ export function encodeSize(
 
 /**
  * Konkord: what a frame needs before the encoder, set to this size, gets it:
- * - "as-is": already that size, or a frame the encoder shrinks by itself as
+ * - "as-is": really that size, or a frame the encoder shrinks by itself as
  *   it always did (a whole screen, I420/NV12 already in memory);
  * - "crop": a pixel too wide or too tall (a window 1439 tall goes out at
  *   1438): the extra row is cut off, nothing is drawn again or blurred;
@@ -194,19 +279,41 @@ export function redrawPlan(
     displayWidth: number;
     displayHeight: number;
     format: string | null;
+    codedWidth: number;
+    codedHeight: number;
     visibleRect: { width: number; height: number } | null;
   },
   size: { width: number; height: number },
   cropHonored = CROP_HONORED,
+  cardEncodes = true,
 ): "as-is" | "crop" | "draw" {
   const extraWidth = frame.displayWidth - size.width;
   const extraHeight = frame.displayHeight - size.height;
-  if (!extraWidth && !extraHeight) return "as-is";
   // shown at the size it really has (a window on a 125% screen isn't)
   const unscaled =
     frame.visibleRect?.width === frame.displayWidth &&
     frame.visibleRect?.height === frame.displayHeight;
+  // (shown at the size asked isn't enough: a 2567x1382 window shown at
+  // 2560x1378 gave "Encoding error")
+  if (unscaled && !extraWidth && !extraHeight) return "as-is";
   const odd = frame.displayWidth % 2 === 1 || frame.displayHeight % 2 === 1;
+  // a whole screen the capture already shows smaller than it is (2560x1440
+  // shown at 1280x720), asked smaller still: even, and of the same shape as
+  // what goes out, which the card's encoder shrinks by itself. Redrawn, the
+  // app kept 490 MB more. Only whole: a
+  // part of a bigger picture (a window trimmed to fit) needs the cut the
+  // encoder ignores, see below. And not for the processor's encoder: it
+  // would read the whole screen back for every frame
+  const real = frame.visibleRect;
+  const sameShape =
+    cardEncodes &&
+    !!real &&
+    real.width === frame.codedWidth &&
+    real.height === frame.codedHeight &&
+    real.width % 2 === 0 &&
+    real.height % 2 === 0 &&
+    real.width * size.height === real.height * size.width &&
+    frame.displayWidth * size.height === frame.displayHeight * size.width;
   const onCard = frame.format === null || /^(BGR|RGB)/.test(frame.format);
   // cut straight from the frame's own pixels
   if (
@@ -218,7 +325,7 @@ export function redrawPlan(
     // 543284189): on the graphics card "Encoding error"; frames in memory the
     // encoder shrinks by itself without trouble (measured too)
     return cropHonored ? "crop" : onCard ? "draw" : "as-is";
-  return onCard && (!unscaled || odd) ? "draw" : "as-is";
+  return onCard && ((!unscaled && !sameShape) || odd) ? "draw" : "as-is";
 }
 
 /**
@@ -306,6 +413,8 @@ export class SharedEncoder {
   #onError: (error: unknown) => void;
   /** Konkord: the size frames really come at (see #pump) */
   #frameSize?: { width: number; height: number };
+  /** Konkord: the real pixels of the last frame encoded ("2560x1440") */
+  #realSize?: string;
   #resizedAt = -Infinity;
   /** For the log, when the encoder fails */
   #lastFrame = "";
@@ -344,6 +453,17 @@ export class SharedEncoder {
    * than asked): it gets the bitrate times 30/FPS
    */
   #countsThirty = false;
+  /** Konkord: frames go through memory, the card is busy (see #watchBusy) */
+  #memory?: MemoryFrames;
+  #memoryOff = false;
+  #fpsBefore = 0;
+  #busy = 0;
+  #noGain = 0;
+  #calm = 0;
+  /** Konkord: frames that found the line to memory full */
+  #lineDropped = 0;
+  /** Konkord: the last frame encoded */
+  #lastStamp = -Infinity;
   // stats
   #started = new Map<number, number>();
   #encodeTime = 0;
@@ -376,7 +496,9 @@ export class SharedEncoder {
     const canvas = document.createElement("canvas");
     canvas.width = STAND_IN_WIDTH;
     canvas.height = STAND_IN_HEIGHT;
-    this.#standIn = canvas.getContext("2d")!;
+    // in memory, not on the graphics card: every tiny frame painted there was
+    // read back to be encoded (a round trip to the card per frame sent)
+    this.#standIn = canvas.getContext("2d", { willReadFrequently: true })!;
     this.track = canvas.captureStream(0).getVideoTracks()[0];
 
     this.#encoder = this.#newEncoder();
@@ -647,16 +769,25 @@ export class SharedEncoder {
       // card gave "Encoding error" and even took the app down. The encoder goes
       // to that size first; frames meanwhile are dropped
       const size = encodeSize(frame, this.#target.height);
+      // (the screen's own resolution too: shown at the same size, its frames
+      // go to the encoder at their real one, see redrawPlan)
+      const real = `${frame.visibleRect?.width}x${frame.visibleRect?.height}`;
       this.#lastFrame = `${frame.displayWidth}x${frame.displayHeight} ${frame.format ?? "texture"}`;
       if (
         size.width !== this.#size.width ||
-        size.height !== this.#size.height
+        size.height !== this.#size.height ||
+        real !== (this.#realSize ?? real)
       ) {
         frame.close();
         const at = performance.now();
         if (!this.#applying && at - this.#resizedAt >= RESIZE_EVERY_MS) {
           this.#resizedAt = at;
           this.#frameSize = size;
+          if (real !== (this.#realSize ?? real)) {
+            this.#forgetFrames();
+            this.#restartEncoder();
+            continue;
+          }
           void this.#reconfigure(false).catch((error: unknown) => {
             this.close();
             this.#onError(error);
@@ -664,6 +795,7 @@ export class SharedEncoder {
         }
         continue;
       }
+      this.#realSize = real;
       const now = performance.now();
       if (this.#capturedAt)
         this.#captureGap = Math.max(this.#captureGap, now - this.#capturedAt);
@@ -677,22 +809,93 @@ export class SharedEncoder {
         frame.close();
         continue;
       }
-      this.#started.set(frame.timestamp, performance.now());
-      const small = this.#shrink(frame, size);
-      try {
-        this.#encoder.encode(small, { keyFrame: this.#needKey });
-        if (this.#needKey) {
-          this.#keyFrames++;
-          this.#keyWait ??= 0;
-        }
-        this.#needKey = false;
-        this.#keepStill(small);
-      } catch {
-        // reconfiguring: the next frame goes
+      if (this.#memory) {
+        if (!this.#memory.push(frame, size)) this.#lineDropped++;
+        continue;
       }
+      const small = this.#shrink(frame, size);
+      this.#encode(small);
       if (small !== frame) small.close();
       frame.close();
     }
+  }
+
+  #encode(frame: VideoFrame) {
+    this.#started.set(frame.timestamp, performance.now());
+    this.#lastStamp = frame.timestamp;
+    try {
+      this.#encoder.encode(frame, { keyFrame: this.#needKey });
+      if (this.#needKey) {
+        this.#keyFrames++;
+        this.#keyWait ??= 0;
+      }
+      this.#needKey = false;
+      this.#keepStill(frame);
+    } catch {
+      // reconfiguring: the next frame goes
+    }
+  }
+
+  /**
+   * Konkord: the graphics card full (a heavy game): the frames come to
+   * memory several at a time instead of one after another (memoryFrames.ts),
+   * until the card is quick again. No gain from it: undone, and not tried
+   * again
+   */
+  #watchBusy(stats: SharedStats, wait: number | undefined) {
+    const { encodeMs, fps, captureFps, targetFps, hardware } = stats;
+    // (nobody watching: nothing to judge by)
+    if (this.#closed || this.#memoryOff || !fps) return;
+    const count = (so: boolean, readings: number) => (so ? readings + 1 : 0);
+    if (this.#memory) {
+      this.#noGain = count(
+        fps < this.#fpsBefore * 1.1 && fps < captureFps * 0.8,
+        this.#noGain,
+      );
+      this.#calm = count((wait ?? Infinity) < CALM_WAIT_MS, this.#calm);
+      if (this.#noGain >= NO_GAIN_READINGS) this.#leaveMemory("no gain");
+      else if (this.#calm >= CALM_READINGS) {
+        console.info("[konkord] graphics card quick again: frames straight");
+        this.#memory.close();
+        this.#memory = undefined;
+      }
+      return;
+    }
+    this.#busy = count(
+      hardware && cardBusy(encodeMs) && fps < targetFps * 0.8,
+      this.#busy,
+    );
+    if (this.#busy < BUSY_READINGS) return;
+    console.info(
+      `[konkord] graphics card busy (${Math.round(encodeMs)} ms a frame, ${fps} FPS): frames through memory`,
+    );
+    this.#fpsBefore = fps;
+    this.#busy = this.#noGain = this.#calm = this.#noRateBehind = 0;
+    try {
+      this.#memory = new MemoryFrames(
+        (frame) => {
+          // (the encoder may have gone to another size meanwhile, or got the
+          // last picture again: never an older one after it)
+          if (
+            this.#encoder.state === "configured" &&
+            frame.codedWidth === this.#size.width &&
+            frame.codedHeight === this.#size.height &&
+            frame.timestamp > this.#lastStamp
+          )
+            this.#encode(frame);
+        },
+        (reason) => this.#leaveMemory(reason),
+      );
+    } catch (error) {
+      this.#leaveMemory(String(error));
+    }
+  }
+
+  #leaveMemory(reason: string) {
+    console.warn(`[konkord] frames through memory: off (${reason})`);
+    this.#memoryOff = true;
+    this.#memory?.close();
+    this.#memory = undefined;
   }
 
   #output(chunk: EncodedVideoChunk) {
@@ -794,7 +997,7 @@ export class SharedEncoder {
    */
   #shrink(frame: VideoFrame, size: { width: number; height: number }) {
     try {
-      const plan = redrawPlan(frame, size);
+      const plan = redrawPlan(frame, size, CROP_HONORED, this.onCard);
       if (plan === "as-is") return frame;
       if (plan === "crop") {
         const visible = frame.visibleRect!;
@@ -863,6 +1066,7 @@ export class SharedEncoder {
         timestamp: still.timestamp + Math.round((now - this.#lastInput) * 1000),
       });
       this.#encoder.encode(again, { keyFrame: this.#needKey });
+      this.#lastStamp = again.timestamp;
       if (this.#needKey) this.#keyFrames++;
       this.#needKey = false;
     } catch {
@@ -892,6 +1096,12 @@ export class SharedEncoder {
       now - this.#lastOutput < STALL_MS
     )
       return;
+    // the way through memory first: the encoder may be fine
+    if (this.#memory) {
+      this.#leaveMemory("stuck");
+      this.#lastOutput = now;
+      return;
+    }
     if (now - this.#restartedAt < RESTART_WINDOW_MS) {
       this.close();
       this.#onError(new Error("shared encode stuck"));
@@ -999,6 +1209,15 @@ export class SharedEncoder {
     });
   }
 
+  /** The frames so far are of another picture: none is sent again */
+  #forgetFrames() {
+    this.#realSize = undefined;
+    this.#still?.close();
+    this.#still = undefined;
+    this.#memory?.forget();
+    this.#lastStamp = -Infinity;
+  }
+
   /**
    * A key frame for everyone soon (a viewer joined, resumed or lost
    * pictures)
@@ -1025,9 +1244,13 @@ export class SharedEncoder {
     if (this.#closed) return;
     void this.#reader.cancel().catch(() => {});
     this.#scaled.stop();
-    this.#still?.close();
-    this.#still = undefined;
     this.#scaled = captureOf(source).clone();
+    // (the encoder starts clean, as for another resolution: a still screen
+    // gives one frame, and it can't be the one dropped for the restart)
+    this.#forgetFrames();
+    if (this.#encoder.state === "configured") this.#encoder.reset();
+    this.#started.clear();
+    this.#size = { width: 0, height: 0 };
     this.#reader = framesOf(this.#scaled);
     this.#frameSize = undefined;
     this.#needKey = true;
@@ -1173,15 +1396,18 @@ export class SharedEncoder {
   stats(): SharedStats {
     const now = performance.now();
     const seconds = (now - this.#statsAt) / 1000 || 1;
+    const wait = this.#memory?.takeWait();
     const result = {
       width: this.#size.width,
       height: this.#size.height,
       fps: Math.round(this.#encodedFrames / seconds),
       bitrate: Math.round((this.#encodedBytes * 8) / seconds),
-      encodeMs: this.#encodedFrames
-        ? this.#encodeTime / this.#encodedFrames
-        : 0,
-      dropped: this.#dropped,
+      // (through memory with frames still lost: the card's wait counts, it is
+      // what holds the stream back)
+      encodeMs:
+        (this.#encodedFrames ? this.#encodeTime / this.#encodedFrames : 0) +
+        (this.#lineDropped > this.#capturedFrames * 0.2 ? (wait ?? 0) : 0),
+      dropped: this.#dropped + this.#lineDropped,
       keyFrames: this.#keyFrames,
       restarts: this.#restarts,
       hardware: this.#encoderConfig.includes("prefer-hardware"),
@@ -1189,9 +1415,10 @@ export class SharedEncoder {
       outputGap: this.#outputGap,
       captureFps: Math.round(this.#capturedFrames / seconds),
       targetFps: this.#target.fps,
-      frames: this.#lastFrame,
+      frames: this.#lastFrame + (this.#memory ? " memory" : ""),
     };
     this.#watchNoRate(result.bitrate, this.#encodedFrames, this.#dropped);
+    this.#watchBusy(result, wait);
     this.#statsAt = now;
     this.#encodedFrames = 0;
     this.#encodedBytes = 0;
@@ -1200,6 +1427,7 @@ export class SharedEncoder {
     this.#capturedFrames = 0;
     this.#outputGap = 0;
     this.#dropped = 0;
+    this.#lineDropped = 0;
     this.#keyFrames = 0;
     this.#restarts = 0;
     return result;
@@ -1254,6 +1482,7 @@ export class SharedEncoder {
     this.#still = undefined;
     this.#small = undefined;
     this.#smallContext = undefined;
+    this.#memory?.close();
     for (const viewer of this.#viewers) {
       viewer.removed = true;
       viewer.queue.length = 0;

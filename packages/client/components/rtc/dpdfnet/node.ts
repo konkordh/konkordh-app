@@ -3,40 +3,27 @@ import { CONFIGURATION } from "@revolt/common";
 import { PROCESSOR, WORKLET_CODE } from "./worklet";
 
 /**
- * Konkord: where the DPDFNet2 model and onnxruntime-web's runtime come from
+ * Konkord: the DPDFNet2 weights (the version goes with model-*.wasm: made
+ * together by a test script, copied by hand to the host)
  */
-export function dpdfnetAssets() {
-  const configured = CONFIGURATION.DPDFNET_ASSETS_URL;
+export function dpdfnetWeights() {
   // an empty setting means "not set" (replacing on it would give "/")
-  const base = configured ? configured.replace(/\/*$/, "/") : undefined;
-  // onnxruntime-web's glue and binary must match the bundled version (1.22.0)
-  const runtime =
-    base ?? "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/";
-  return {
-    model: base
-      ? `${base}dpdfnet2_48khz_hr.onnx`
-      : "https://huggingface.co/Ceva-IP/DPDFNet/resolve/main/onnx/dpdfnet2_48khz_hr.onnx",
-    mjs: `${runtime}ort-wasm-simd-threaded.mjs`,
-    wasm: `${runtime}ort-wasm-simd-threaded.wasm`,
-  };
+  const base = CONFIGURATION.DPDFNET_ASSETS_URL || "/dpdfnet";
+  return `${base.replace(/\/*$/, "/")}dpdfnet2_48khz_hr-1.bin`;
 }
 
 /**
- * Start downloading the model and runtime early (e.g. when joining a call),
- * so the worker finds them in the HTTP cache. The bodies are read to the end,
- * an unread response may not be cached whole.
+ * Start downloading the weights early (e.g. when joining a call), so the
+ * worker finds them in the HTTP cache. The body is read to the end (an unread
+ * response may not be cached whole) and dropped piece by piece.
  */
 export function preloadDpdfnet() {
-  const { model, mjs, wasm } = dpdfnetAssets();
-  for (const url of [model, mjs, wasm]) {
-    fetch(url)
-      .then((response) => response.arrayBuffer())
-      .catch(() => {});
-  }
+  fetch(dpdfnetWeights())
+    .then((response) => response.body?.pipeTo(new WritableStream()))
+    .catch(() => {});
 }
 
-/** building the session after the download; the download itself can take long */
-const BUILD_TIMEOUT_MS = 30_000;
+/** the download can take long on a slow connection */
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 
 const modules = new WeakMap<BaseAudioContext, Promise<void>>();
@@ -73,19 +60,13 @@ export async function createDpdfnetNode(
 
   try {
     await new Promise<void>((resolve, reject) => {
-      let timeout = setTimeout(
+      const timeout = setTimeout(
         () => reject(new Error("DPDFNet2 download took too long")),
         DOWNLOAD_TIMEOUT_MS,
       );
       worker.onmessage = (event) => {
         const type = event.data?.type;
-        if (type === "downloaded") {
-          clearTimeout(timeout);
-          timeout = setTimeout(
-            () => reject(new Error("DPDFNet2 took too long to start")),
-            BUILD_TIMEOUT_MS,
-          );
-        } else if (type === "ready") {
+        if (type === "ready") {
           clearTimeout(timeout);
           resolve();
         } else if (type === "error") {
@@ -98,7 +79,7 @@ export async function createDpdfnetNode(
         reject(new Error(event.message || "DPDFNet2 worker failed"));
       };
       worker.postMessage(
-        { type: "init", ...dpdfnetAssets(), port: channel.port1 },
+        { type: "init", weights: dpdfnetWeights(), port: channel.port1 },
         [channel.port1],
       );
     });

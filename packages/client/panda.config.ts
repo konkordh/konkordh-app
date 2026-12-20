@@ -21,6 +21,11 @@ export default defineConfig({
   theme: {
     extend: {
       keyframes: {
+        // Konkord: the stream's first-time note rising into place
+        konkordHintIn: {
+          "0%": { opacity: 0, transform: "translateY(6px)" },
+          "100%": { opacity: 1, transform: "translateY(0)" },
+        },
         // Konkord: the rainbow card colour turning
         konkordHue: {
           "0%": { filter: "hue-rotate(0deg)" },

@@ -53,7 +53,12 @@ export function VoiceCallCardActions(props: { size: "mini" | "xs" | "sm" }) {
         <CallButton
           size={props.size}
           ghost
-          tooltip={t`Return to voice channel`}
+          // Konkord: the small window says it opens it too
+          tooltip={
+            props.size === "mini"
+              ? t`Back to the call (or double-click the window)`
+              : t`Return to voice channel`
+          }
           onPress={() => {
             navigate(voice.channel()?.path ?? "");
             state.appDrawer()?.setShown(true);

@@ -15,6 +15,10 @@ import { useClient } from "@revolt/client";
 import { markSentRead } from "@revolt/client/readMarks";
 import { debounce } from "@revolt/common";
 import { createIsTimedOut } from "@revolt/common/lib/createIsTimedOut";
+import {
+  MAX_MESSAGE_PARTS,
+  messageParts,
+} from "@revolt/common/lib/splitMessage";
 import { useInstance } from "@revolt/instance";
 import { createKeybind, Keybind, KeybindAction } from "@revolt/keybinds";
 import { useModals } from "@revolt/modal";
@@ -80,7 +84,16 @@ export function MessageComposition(props: Props) {
   const messageLength = () => draft().content?.length ?? 0;
   const maxMessageLength = () => limits().message_length;
   const isAlmostTooLong = () => messageLength() > maxMessageLength() - 200;
-  const wayTooLong = () => messageLength() > maxMessageLength() + 9999;
+  // Konkord: past Stoat's limit the text goes as several messages
+  // (splitMessage.ts); only past that many it can't go
+  const parts = createMemo(() =>
+    messageLength() > maxMessageLength()
+      ? messageParts(draft().content ?? "", maxMessageLength())
+      : 1,
+  );
+  // (a channel with slow mode takes one message at a time: no parts there)
+  const wayTooLong = () =>
+    parts() > (props.channel.slowmode ? 1 : MAX_MESSAGE_PARTS);
 
   // Can the user upload files here?
   const canUploadFiles = createMemo(() => {
@@ -95,7 +108,7 @@ export function MessageComposition(props: Props) {
     const draftContent = draft()?.content ?? "";
     const draftFiles = draft()?.files ?? [];
 
-    const tooLong = messageLength() > maxMessageLength();
+    const tooLong = wayTooLong();
 
     const isSlowmode = props.channel.userSlowmode();
 
@@ -414,13 +427,12 @@ export function MessageComposition(props: Props) {
         actionsEnd={
           <MessageBox.ActionContainer column>
             <Show when={isAlmostTooLong()}>
-              <MessageBox.FloatingAction
-                size="normal"
-                error={messageLength() > maxMessageLength()}
-              >
+              <MessageBox.FloatingAction size="normal" error={wayTooLong()}>
                 {wayTooLong()
-                  ? "Too Long"
-                  : maxMessageLength() - messageLength()}
+                  ? "Longa demais"
+                  : parts() > 1
+                    ? `${parts()} mensagens`
+                    : maxMessageLength() - messageLength()}
               </MessageBox.FloatingAction>
             </Show>
             <MessageBox.ActionContainer>

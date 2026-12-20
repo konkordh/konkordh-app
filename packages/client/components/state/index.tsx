@@ -179,13 +179,25 @@ export class State {
    * Write some data to the store and disk
    */
   private write = (key: string, global: boolean, ...args: unknown[]) => {
-    const dbLocal = this.db; //Cache in case it changes before timeout
+    // Konkord: (what the option was, for a change made before the account
+    // said what it has)
+    this.sync.aboutToChange(key, args[0]);
 
     // pass the data to the store
     (this.setStore as (...args: unknown[]) => void)(key, ...args);
 
     // touch the key if syncable
-    this.sync.touchIfSyncable(key);
+    this.sync.touchIfSyncable(key, args[0]);
+
+    this.keep(key, global);
+  };
+
+  /**
+   * Konkord: what the store has, written to disk (not a change: nothing to
+   * date as new for the account)
+   */
+  private keep = (key: string, global: boolean) => {
+    const dbLocal = this.db; //Cache in case it changes before timeout
 
     //Read-only before init
     if (!global && !dbLocal) return;
@@ -371,12 +383,14 @@ export class State {
             // never matched, so every load wrote it again, stamped it as
             // changed now and sent it to the account, over what another
             // device had saved since
+            // (and what the page before didn't get to write has its own date
+            // on disk, when it was a change for the account)
+            this.setStore(key, cleanData);
             if (
               pending !== undefined ||
               !equal(data, JSON.parse(JSON.stringify(cleanData)))
             )
-              this.write(key, store.global, cleanData);
-            else this.setStore(key, cleanData);
+              this.keep(key, store.global);
           }
         }
 

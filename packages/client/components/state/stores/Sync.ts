@@ -1,5 +1,5 @@
 import isEqual from "lodash.isequal";
-import { batch } from "solid-js";
+import { batch, createSignal, untrack } from "solid-js";
 
 import { ReactiveSet } from "@solid-primitives/set";
 import { Client } from "@stoat/lib";
@@ -69,8 +69,44 @@ const remoteKey = (key: SynchronisedStores) => REMOTE_KEYS[key] ?? key;
 const localKey = (remote: string) =>
   STORE_KEYS.find((key) => remoteKey(key) === remote);
 
+/** a plain copy, apart from the store */
+const copy = (value: unknown) =>
+  value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+
+/** the options that hold an entry per person */
+const PEOPLE_LISTS = ["konkord:people_audio", "konkord:cameras_seen"];
+
+const isList = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+/**
+ * Konkord: the account's value of an option with what changed here over it: a
+ * list by person (muted, volumes) takes only the people that changed
+ * @param account The account's value
+ * @param before Ours before the change
+ * @param now Ours
+ */
+export function withChange(account: unknown, before: unknown, now: unknown) {
+  if (!isList(account) || !isList(now)) return copy(now);
+  const was = isList(before) ? before : {};
+  const next = { ...account };
+  for (const id of new Set([...Object.keys(was), ...Object.keys(now)])) {
+    if (isEqual(was[id], now[id])) continue;
+    if (id in now) next[id] = copy(now[id]);
+    else delete next[id];
+  }
+  return next;
+}
+
 export interface TypeSynchronisation {
   revision: Record<SynchronisedStores, number>;
+  /**
+   * Konkord: options changed here while the account hadn't answered, as they
+   * were before, and the date of the copy they were changed on: only these
+   * changes win over the account's (on disk: the page may be opened again
+   * before the answer)
+   */
+  early?: { since: number; before: Record<string, unknown> };
 }
 
 /**
@@ -88,9 +124,18 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
   #syncQueue: ReactiveSet<SynchronisedStores>;
 
   /**
-   * Konkord: how many times an account's data was loaded in this page
+   * Konkord: which connection (and account) this is: an answer that comes
+   * after the next one began is not for it
    */
-  #accountLoads = 0;
+  #connection = 0;
+
+  /**
+   * Konkord: whether the account said what it has since we connected. Until
+   * then nothing goes up: Stoat slow to answer, the first click on the page
+   * sent this device's old copy over what was chosen on another one (people
+   * muted, volumes, people hidden: all gone)
+   */
+  #answered = createSignal(false);
 
   /**
    * Construct store
@@ -113,9 +158,18 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
    * yet, so it goes up when the account is back: see initialSync.)
    */
   accountChanged() {
-    this.#accountLoads++;
     this.#blockSync.clear();
     this.#syncQueue.clear();
+    this.disconnected();
+  }
+
+  /**
+   * Konkord: another device may change the account's settings from now on
+   * without us knowing: wait for its answer again (see #answered)
+   */
+  disconnected() {
+    this.#connection++;
+    this.#answered[1](false);
   }
 
   /**
@@ -137,6 +191,7 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
         theme: 0,
         settings: 0,
       },
+      early: undefined,
     };
   }
 
@@ -152,6 +207,10 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
           (d, k) => ({ ...d, [k]: input.revision?.[k as SynchronisedStores] }),
           {} as TypeSynchronisation["revision"],
         ),
+      early:
+        typeof input.early?.since === "number" && isList(input.early.before)
+          ? { since: input.early.since, before: input.early.before }
+          : undefined,
     };
   }
 
@@ -160,19 +219,27 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
    * @param client Client
    */
   async initialSync(client: Client) {
-    const account = this.#accountLoads;
+    const connection = this.#connection;
     const response = await client.api.post("/sync/settings/fetch", {
       keys: STORE_KEYS.map(remoteKey),
     });
-    // Konkord: the account was switched while we waited (see accountChanged)
-    if (account !== this.#accountLoads) return;
+    // Konkord: the account was switched, or the connection lost, while we
+    // waited
+    if (connection !== this.#connection) return;
 
     for (const remote in response) {
       const key = localKey(remote);
       if (!key) continue;
       const [ts, data] = response[remote];
-      this.merge(ts, key, data);
+      // Konkord: one that can't be read doesn't hold the others
+      try {
+        this.merge(ts, key, data);
+      } catch (error) {
+        console.warn("[konkord] settings:", key, error);
+      }
     }
+    if (this.get().early) this.set("early", undefined);
+    this.#answered[1](true);
 
     // Konkord: choices made before they followed the account (or while
     // offline) go up once, unless they are just the defaults. (Also one
@@ -254,11 +321,40 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
   }
 
   /**
+   * Konkord: one option is about to change (see #early)
+   * @param key Store key
+   * @param part The option (anything else: the whole store, not a choice)
+   */
+  aboutToChange(key: string, part: unknown) {
+    if (key !== "settings" || typeof part !== "string" || isDeviceKey(part))
+      return;
+    untrack(() => {
+      if (this.#answered[0]()) return;
+      const early = this.get().early;
+      if (early && part in early.before) return;
+      const settings = this.state.get("settings") as Record<string, unknown>;
+      // (null: nothing chosen; undefined wouldn't stay on disk)
+      const before = copy(settings[part]) ?? null;
+      if (early) this.set("early", "before", part, before as never);
+      else
+        this.set("early", {
+          since: this.ts("settings") ?? 0,
+          before: { [part]: before },
+        });
+    });
+  }
+
+  /**
    * Update timestamp for key
    * @param key Key
+   * @param part What changed in it (nothing: all of it)
    */
-  touchIfSyncable(key: string) {
+  touchIfSyncable(key: string, part?: unknown) {
     if (STORE_KEYS.includes(key as SynchronisedStores)) {
+      // Konkord: this device's own answer isn't a change for the account (it
+      // dated the whole old copy as new)
+      if (key === "settings" && typeof part === "string" && isDeviceKey(part))
+        return;
       this.touch(key as SynchronisedStores);
     }
   }
@@ -280,6 +376,39 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
         this.state.get(key) as Record<string, unknown>,
       ),
     );
+
+    // Konkord: an empty list of people isn't saved: gone from a newer copy,
+    // everyone in it is back to normal
+    const theirs = parsed as Record<string, unknown>;
+    const local = this.state.get(key) as Record<string, unknown>;
+    const early = key === "settings" ? this.get().early : undefined;
+    if (key === "settings" && ts > (early?.since ?? this.ts(key) ?? 0))
+      for (const list of PEOPLE_LISTS) if (local[list]) theirs[list] ??= {};
+
+    // Konkord: the account's copy is newer than the one changed here before
+    // it answered: the account's, with just those changes over it
+    if (early && ts > early.since) {
+      const changes = Object.fromEntries(
+        Object.entries(early.before).map(([name, before]) => [
+          name,
+          withChange(theirs[name], before, local[name]),
+        ]),
+      );
+      this.set("early", {
+        since: ts,
+        before: Object.fromEntries(
+          Object.keys(early.before).map((name) => [
+            name,
+            copy(theirs[name]) ?? null,
+          ]),
+        ),
+      });
+      this.#blockSync.add(key);
+      this.state.set(key, this.state[key].global, { ...theirs, ...changes });
+      this.touch(key);
+      return;
+    }
+
     if (!this.ts(key) || ts > this.ts(key)) {
       // if ts is newer or this value does not exist on the local store, hydrate the store with it
       // Konkord: the look changing by itself shows in the desktop log
@@ -315,6 +444,13 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
         this.merge(ts, key, data);
       }
     }
+  }
+
+  /**
+   * Konkord: whether what is in the queue may go up now (see #answered)
+   */
+  get canSave() {
+    return this.#answered[0]() && this.shouldSync;
   }
 
   /**

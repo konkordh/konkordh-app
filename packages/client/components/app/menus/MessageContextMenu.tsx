@@ -166,7 +166,11 @@ export function MessageContextMenu(props: {
    * Write a blob to the navigator clipboard
    * @param [type] - The blob's MIME type, optional
    */
-  async function writeBlobToClipboard(blob: Blob | null, type?: string) {
+  async function writeBlobToClipboard(
+    blob: Blob | null,
+    type?: string,
+    copied = t`Copied file to clipboard`,
+  ) {
     if (!blob) throw new Error("Can't write nothing to the clipboard");
 
     await navigator.clipboard.write([
@@ -177,13 +181,13 @@ export function MessageContextMenu(props: {
       }),
     ]);
 
-    snackbar.show({ message: t`Copied file to clipboard` });
+    snackbar.show({ message: copied });
   }
 
   /**
    * Download the file from `url` and insert it to the user's clipboard
    */
-  async function copyFile(url: string) {
+  async function copyFile(url: string, copied?: string) {
     try {
       const res = await fetch(url);
       if (!res.ok)
@@ -191,7 +195,7 @@ export function MessageContextMenu(props: {
 
       const blob = await res.blob();
       if (ClipboardItem.supports(blob.type)) {
-        await writeBlobToClipboard(blob);
+        await writeBlobToClipboard(blob, undefined, copied);
       } else {
         if (blob.type.startsWith("image/")) {
           // Naively convert to PNG
@@ -206,7 +210,7 @@ export function MessageContextMenu(props: {
             URL.revokeObjectURL(img.src);
             c.toBlob(async (b) => {
               try {
-                await writeBlobToClipboard(b, "image/png");
+                await writeBlobToClipboard(b, "image/png", copied);
               } catch (error) {
                 showError(error);
               }
@@ -262,6 +266,12 @@ export function MessageContextMenu(props: {
     }
   }
 
+  /** Konkord: the file, when it is an image sent (copied as an image) */
+  const image = () =>
+    props.file instanceof File && props.file.metadata?.type === "Image"
+      ? props.file
+      : undefined;
+
   function copyLink() {
     navigator.clipboard.writeText(props.link ?? "");
   }
@@ -294,6 +304,20 @@ export function MessageContextMenu(props: {
             </>
           )}
         </Show>
+        {/* Konkord: an image sent is copied as an image, first
+            in the list ("Copiar arquivo" further down said less) */}
+        <Show when={image()}>
+          {(file) => (
+            <ContextMenuButton
+              icon={<Symbol size={16}>content_copy</Symbol>}
+              onClick={() =>
+                copyFile(file().originalUrl, t`Copied image to clipboard`)
+              }
+            >
+              <Trans>Copy image</Trans>
+            </ContextMenuButton>
+          )}
+        </Show>
         {/* Gifbox GIFs get "Open in Gifbox" and "Copy link to GIF" instead */}
         <Show when={!gifboxId()}>
           <ContextMenuButton
@@ -320,12 +344,14 @@ export function MessageContextMenu(props: {
               <Trans>Save file</Trans>
             </ContextMenuButton>
           </a>
-          <ContextMenuButton
-            icon={<Symbol size={16}>content_copy</Symbol>}
-            onClick={() => copyFile((props.file as File)!.originalUrl)}
-          >
-            <Trans>Copy file</Trans>
-          </ContextMenuButton>
+          <Show when={!image()}>
+            <ContextMenuButton
+              icon={<Symbol size={16}>content_copy</Symbol>}
+              onClick={() => copyFile((props.file as File)!.originalUrl)}
+            >
+              <Trans>Copy file</Trans>
+            </ContextMenuButton>
+          </Show>
         </Show>
         <Show when={gifboxId()}>
           {(id) => <GifboxContextMenuItems id={id()} />}

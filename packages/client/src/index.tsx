@@ -18,6 +18,7 @@ import "mdui/mdui.css";
 // three styles, 12 MB), and only those the app shows (src/fonts/icons.css)
 import "./fonts/icons.css";
 
+import { Titlebar } from "@revolt/app/interface/desktop/Titlebar";
 import FlowCheck from "@revolt/auth/src/flows/FlowCheck";
 import FlowConfirmReset from "@revolt/auth/src/flows/FlowConfirmReset";
 import FlowCreate from "@revolt/auth/src/flows/FlowCreate";
@@ -37,11 +38,11 @@ import { StateContext, SyncWorker, useState } from "@revolt/state";
 import {
   FloatingManager,
   LoadTheme,
+  NativeTitles,
   SnackbarController,
   SnackbarProvider,
   setLoadingScreenBar,
 } from "@revolt/ui";
-import { Titlebar } from "@revolt/app/interface/desktop/Titlebar";
 
 /* @refresh reload */
 import "@revolt/ui/styles";
@@ -191,6 +192,7 @@ function MountContext(props: { children?: JSX.Element }) {
                   {props.children}
                   <ModalRenderer />
                   <FloatingManager />
+                  <NativeTitles />
                   <AndroidNag />
                   <WebKitNotice />
                 </VoiceContext>

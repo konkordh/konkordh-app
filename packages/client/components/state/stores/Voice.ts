@@ -290,10 +290,9 @@ export function weakComputer() {
 /**
  * Konkord: the noise suppressor a new user starts with: the light one
  * (RNNoise) everywhere (it handles a normal room, and the AI
- * one costs up to a third of a core while talking). The AI one (DPDFNet2)
- * can still be picked for noisy places, and a choice once saved is kept.
- * On WebKit the AI one is also untested (onnxruntime-web reports: out of
- * memory on iOS 18, a busy processor on Safari 26.2+)
+ * one costs about a tenth of a core all the time the mic is open). The AI one
+ * (DPDFNet2) can still be picked for noisy places, and a choice once saved is
+ * kept. On WebKit the AI one is also untested
  */
 export function defaultNoiseSuppression(): NoiseSuppresionState {
   return "enhanced";

@@ -1,5 +1,6 @@
 export { ActionSheet, useActionSheet } from "./ActionSheet";
 export { FloatingManager } from "./FloatingManager";
+export { NativeTitles } from "./NativeTitles";
 export { Tooltip } from "./Tooltip";
 export { UserCard } from "./UserCard";
 

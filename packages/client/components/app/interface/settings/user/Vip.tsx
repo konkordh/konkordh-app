@@ -13,7 +13,6 @@ import { css } from "styled-system/css";
 import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { type VipOrder, type VipPlan, konkordVoice } from "@revolt/rtc";
-import { checkDirect, vipFit } from "@revolt/rtc/internetCheck";
 import { CategoryButton, Column, Text } from "@revolt/ui";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 
@@ -36,19 +35,29 @@ const money = (cents: number) =>
 
 const day = (ms: number) => new Date(ms).toLocaleDateString();
 
+/** an Apoiador order (for good) or an old VIP one (its days) */
+const FOR_GOOD_DAYS = 36_500;
+/** an end this far ahead is the Apoiador's (as payments.mjs) */
+const FOR_GOOD_MS = 50 * 365 * 24 * 60 * 60_000;
+const orderName = (order: VipOrder) =>
+  order.days >= FOR_GOOD_DAYS ? "Apoiador" : `VIP ${order.days} dias`;
+
 /**
- * Konkord: what VIP is and whether you have it. During the launch everyone
- * is VIP (the voice server's KONKORD_VIP_USERS="*"); the perks themselves are
- * enforced by the voice server, this page only shows them. Buying goes
- * through our server and Mercado Pago's own page (payments.mjs): this page
- * never sees a card or a price it made up
+ * Konkord (no VIP any more, everything free and without
+ * limits): Apoiador, paid once, the amount the person chooses from the
+ * lowest our server says (US$ 2 in reais, fx.mjs) up; a star after the name
+ * and the shop's discount, for good. Buying goes through our server and
+ * Mercado Pago's own page (payments.mjs): this page never sees a card
  */
 export function Vip() {
   const { t } = useLingui();
   const openChannel = useOpenKonkordhChannel();
-  const [plans, setPlans] = createSignal<VipPlan[]>([]);
+  const [plan, setPlan] = createSignal<VipPlan>();
+  const [planAsked, setPlanAsked] = createSignal(false);
+  const [amount, setAmount] = createSignal("");
   const [orders, setOrders] = createSignal<VipOrder[]>([]);
   const [until, setUntil] = createSignal(0);
+  const [discount, setDiscount] = createSignal(0);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string>();
   const [confirmRefund, setConfirmRefund] = createSignal<string>();
@@ -57,26 +66,13 @@ export function Vip() {
   const lastRefund = () => orders().some((order) => order.refundLast);
   /** Mercado Pago's page of the order just made, should it not have opened */
   const [payLink, setPayLink] = createSignal<string>();
-  // Konkord: no relay server: VIP is bought only after this
-  // internet passed the check (internetCheck.ts vipFit)
-  const [checkStep, setCheckStep] = createSignal<string>();
-  const [fit, setFit] = createSignal<ReturnType<typeof vipFit>>();
-
-  async function checkFirst() {
-    if (checkStep()) return;
-    setFit();
-    try {
-      setFit(vipFit(await checkDirect(setCheckStep)));
-    } catch {
-      setFit({ ok: false, why: "Não deu para testar agora. Tente de novo." });
-    } finally {
-      setCheckStep();
-    }
-  }
   let alive = true;
   onCleanup(() => {
     alive = false;
   });
+
+  /** an Apoiador (for good: an old VIP's days end sooner) */
+  const supporter = () => until() - Date.now() > FOR_GOOD_MS;
 
   async function loadHistory() {
     try {
@@ -89,13 +85,23 @@ export function Vip() {
     }
   }
 
-  onMount(async () => {
-    const list = await konkordVoice.vipPlans();
+  async function loadPlan() {
+    const found = (await konkordVoice.vipPlans()).find((one) => one.open);
     if (!alive) return;
-    setPlans(list);
-    // Konkord: the purchases show even with no plan sold to
-    // this account (a pack or a piece bought, a refund still to ask for)
+    setPlan(found);
+    setPlanAsked(true);
+    if (found) setAmount((found.cents / 100).toFixed(2).replace(".", ","));
+  }
+
+  onMount(() => {
+    void loadPlan();
+    // (the purchases show even with nothing sold to this account: a pack
+    // bought, a refund still to ask for)
     void loadHistory();
+    konkordVoice
+      .cosmeticsCatalog()
+      .then((catalog) => alive && setDiscount(catalog.discount))
+      .catch(() => {});
   });
 
   const statusText = (status: string) =>
@@ -110,7 +116,7 @@ export function Vip() {
       refused: t`Given back`,
     })[status] ?? status;
 
-  // an order watched (vipOrderWatch.ts) was settled: the list and the date
+  // an order watched (vipOrderWatch.ts) was settled: the list again
   createEffect(
     on(
       settledCount,
@@ -128,11 +134,24 @@ export function Vip() {
     ),
   );
 
-  // (someone already VIP renews without the check: it worked for them)
-  const mayBuy = () => until() > Date.now() || !!fit()?.ok;
+  /** what was typed, in centavos (NaN: not a number) */
+  const cents = () => {
+    const typed = amount()
+      .trim()
+      .replace(/^R\$\s*/, "")
+      .replace(",", ".");
+    return /^\d{1,4}(\.\d{1,2})?$/.test(typed)
+      ? Math.round(Number(typed) * 100)
+      : NaN;
+  };
+  const amountOk = () => {
+    const p = plan();
+    return !!p && cents() >= p.cents && cents() <= (p.max ?? 50_000);
+  };
 
-  async function buy(plan: VipPlan) {
-    if (busy() || !mayBuy()) return;
+  async function buy() {
+    const p = plan();
+    if (busy() || !p || !amountOk()) return;
     setError();
     setPayLink();
     setBusy(true);
@@ -140,7 +159,7 @@ export function Vip() {
     // our server is blocked as a pop-up. The desktop app opens the browser)
     const tab = payTab();
     try {
-      const { order, url } = await konkordVoice.vipOrder(plan.id);
+      const { order, url } = await konkordVoice.vipOrder(p.id, cents());
       const opened = openPayPage(tab, url);
       watchOrder(
         order,
@@ -148,11 +167,9 @@ export function Vip() {
           status: (id) => konkordVoice.vipOrderStatus(id),
           bringToFront: bringAppToFront,
         },
-        { kind: "vip", what: `VIP ${plan.days} dias` },
+        { kind: "vip", what: "Apoiador" },
       );
       if (!alive) return;
-      // Konkord: a browser that blocked the page left the
-      // buyer waiting for a page that never opened
       setPayLink(url);
       if (!opened && !inDesktopApp())
         setError(
@@ -161,15 +178,30 @@ export function Vip() {
     } catch (err) {
       tab?.close();
       const status = (err as { status?: number }).status;
-      setError(
-        stoppedForRefunds(err)
-          ? STOPPED_FOR_REFUNDS
-          : status === 429
-            ? t`Too many open orders: wait a bit or pay one of them.`
-            : status === 403
-              ? t`Buying is not available for this account. Talk to us in the Konkordh group.`
-              : t`Couldn't start the payment. Try again in a moment.`,
-      );
+      const message = (err as Error).message;
+      if (status === 409 && /lowest/.test(message)) {
+        // (the lowest follows the dollar: it went up while the page was open)
+        await loadPlan();
+        setError(
+          `O valor mínimo acompanha o dólar e mudou: agora é ${money(plan()?.cents ?? 0)}.`,
+        );
+      } else if (status === 409 && /open/.test(message)) {
+        setError(
+          "Você já tem um pagamento de Apoiador aberto: pague na página do Mercado Pago, ou espere 30 minutos para ele vencer e escolha outro valor.",
+        );
+      } else if (status === 409 && /supporter/.test(message)) {
+        setError("Você já é Apoiador. Obrigado!");
+        void loadHistory();
+      } else
+        setError(
+          stoppedForRefunds(err)
+            ? STOPPED_FOR_REFUNDS
+            : status === 429
+              ? t`Too many open orders: wait a bit or pay one of them.`
+              : status === 403
+                ? t`Buying is not available for this account. Talk to us in the Konkordh group.`
+                : t`Couldn't start the payment. Try again in a moment.`,
+        );
     } finally {
       setBusy(false);
     }
@@ -204,168 +236,98 @@ export function Vip() {
           icon={
             <Symbol
               size={22}
-              color={
-                konkordVoice.vip()
-                  ? "#f5c542"
-                  : "var(--md-sys-color-on-surface)"
-              }
+              fill={supporter()}
+              color={supporter() ? "#f5c542" : "var(--md-sys-color-on-surface)"}
             >
-              workspace_premium
+              star
             </Symbol>
           }
           description={
-            <Show
-              when={until() > Date.now()}
-              fallback={
-                <Show
-                  when={konkordVoice.vip()}
-                  fallback={
-                    <Trans>
-                      You stream up to 1080p at 30 FPS. VIP is below.
-                    </Trans>
-                  }
-                >
-                  <Trans>Free for everyone while Konkordh is launching.</Trans>
-                </Show>
-              }
-            >
-              <Trans>Your VIP lasts until {day(until())}.</Trans>
-            </Show>
+            supporter()
+              ? "Obrigado por ajudar o Konkordh!"
+              : "Usar o Konkordh é grátis, com chamadas e lives até 1440p e 60 FPS. Quem quiser pode ajudar a manter o projeto com um valor único. Não dá direito a nada a mais: é só para ajudar."
           }
         >
-          <Show when={konkordVoice.vip()} fallback={<Trans>Free plan</Trans>}>
-            <Trans>You are VIP</Trans>
-          </Show>
+          {supporter() ? "Você é Apoiador" : "Apoie o Konkordh"}
         </CategoryButton>
       </CategoryButton.Group>
 
-      <Text class="title" size="small">
-        <Trans>What VIP gives you</Trans>
-      </Text>
-      <CategoryButton.Group>
-        <CategoryButton
-          icon={<Symbol size={22}>high_quality</Symbol>}
-          description={
-            <Trans>Share your screen in 2K instead of up to 1080p.</Trans>
-          }
-        >
-          <Trans>Stream in 1440p</Trans>
-        </CategoryButton>
-        <CategoryButton
-          icon={<Symbol size={22}>speed</Symbol>}
-          description={
-            <Trans>
-              Smooth games and videos: 60 frames a second instead of 30.
-            </Trans>
-          }
-        >
-          <Trans>Stream at 60 FPS</Trans>
-        </CategoryButton>
-        <CategoryButton
-          icon={<Symbol size={22}>group</Symbol>}
-          description={
-            <Trans>
-              Only whoever streams needs VIP: friends watch for free.
-            </Trans>
-          }
-        >
-          <Trans>Friends don't need it</Trans>
-        </CategoryButton>
-      </CategoryButton.Group>
-
-      <Show when={plans().length}>
+      {/* Konkord: the thanks only show
+          to whoever already supports */}
+      <Show when={supporter()}>
         <Text class="title" size="small">
-          <Trans>Get VIP</Trans>
+          De presente, como agradecimento
         </Text>
         <CategoryButton.Group>
-          <div
-            class={!fit() && !checkStep() && !mayBuy() ? blinking : undefined}
+          <CategoryButton
+            icon={
+              <Symbol size={22} fill color="#f5c542">
+                star
+              </Symbol>
+            }
+            description="Uma estrela dourada depois do seu nome, que todos no Konkordh veem no chat e no perfil."
           >
+            Estrela de Apoiador
+          </CategoryButton>
+          <Show when={discount()}>
             <CategoryButton
-              icon={
-                <Show
-                  when={!checkStep()}
-                  fallback={<span class={spinning} aria-hidden="true" />}
-                >
-                  <Symbol size={22}>
-                    {fit()
-                      ? fit()!.ok
-                        ? "check_circle"
-                        : "block"
-                      : "network_check"}
-                  </Symbol>
-                </Show>
-              }
-              disabled={!!checkStep()}
-              onClick={() => void checkFirst()}
-              action="chevron"
-              data-vip-check
-              description={
-                fit()?.why ??
-                "A live do VIP vai direto do seu computador para os amigos: a compra abre quando a sua internet faz essa ligação direta. Leva uns segundos."
-              }
+              icon={<Symbol size={22}>sell</Symbol>}
+              description="Em tudo da loja de personalizações, já nos preços."
             >
-              {checkStep() ??
-                (fit()
-                  ? "Testar de novo"
-                  : "Antes de comprar: teste sua internet")}
+              {`${discount()} % de desconto na loja`}
             </CategoryButton>
-          </div>
-          <For each={plans()}>
-            {(plan) => (
-              <CategoryButton
-                icon={<Symbol size={22}>shopping_cart</Symbol>}
-                disabled={busy() || !mayBuy()}
-                onClick={() => void buy(plan)}
-                action="chevron"
-                description={
-                  <Show
-                    when={plan.days > 31}
-                    fallback={<Trans>Pix or card</Trans>}
-                  >
-                    <Show
-                      when={plan.boleto}
-                      fallback={
-                        <Trans>
-                          Pix or card ·{" "}
-                          {money(Math.round((plan.cents * 30) / plan.days))} a
-                          month
-                        </Trans>
-                      }
-                    >
-                      <Trans>
-                        Pix, card or boleto ·{" "}
-                        {money(Math.round((plan.cents * 30) / plan.days))} a
-                        month
-                      </Trans>
-                    </Show>
-                  </Show>
-                }
-              >
-                <Trans>
-                  {plan.days} days · {money(plan.cents)}
-                </Trans>
-              </CategoryButton>
-            )}
-          </For>
+          </Show>
+        </CategoryButton.Group>
+      </Show>
+
+      <Show when={planAsked() && !plan() && !supporter()}>
+        <Text size="small">
+          A compra do Apoiador não está aberta para esta conta agora.
+        </Text>
+      </Show>
+      <Show when={plan() && !supporter()}>
+        <Text class="title" size="small">
+          Com quanto você quer apoiar?
+        </Text>
+        <label class={supportBox}>
+          <span>R$</span>
+          <input
+            data-support-amount
+            inputmode="decimal"
+            value={amount()}
+            onInput={(event) => setAmount(event.currentTarget.value)}
+            onKeyDown={(event) => event.key === "Enter" && void buy()}
+            aria-label="Valor em reais"
+          />
+        </label>
+        <Text size="small">
+          {`A partir de ${money(plan()!.cents)} (US$ 2, acompanha o dólar).`}
+          <Show when={amount() && !amountOk()}>
+            {" "}
+            <span style={{ color: "var(--md-sys-color-error)" }}>
+              {Number.isNaN(cents())
+                ? "Digite um valor, por exemplo 20 ou 25,50."
+                : cents() < plan()!.cents
+                  ? `O mínimo é ${money(plan()!.cents)}.`
+                  : `O máximo é ${money(plan()!.max ?? 50_000)}.`}
+            </span>
+          </Show>
+        </Text>
+        <CategoryButton.Group>
+          <CategoryButton
+            icon={<Symbol size={22}>shopping_cart</Symbol>}
+            disabled={busy() || !amountOk()}
+            onClick={() => void buy()}
+            action="chevron"
+            data-support-buy
+            description="Pix ou cartão, na página do Mercado Pago"
+          >
+            {amountOk() ? `Apoiar com ${money(cents())}` : "Apoiar"}
+          </CategoryButton>
         </CategoryButton.Group>
         <Show when={waitingOrder("vip")}>
           <Text>
-            <Show
-              when={plans().some((plan) => plan.boleto)}
-              fallback={
-                <Trans>
-                  Waiting for the payment on Mercado Pago's page. Your VIP
-                  starts as soon as it is approved.
-                </Trans>
-              }
-            >
-              <Trans>
-                Waiting for the payment on Mercado Pago's page. Your VIP starts
-                as soon as it is approved (Pix: right away; boleto: up to 3
-                days).
-              </Trans>
-            </Show>
+            Esperando o pagamento na página do Mercado Pago.
             <Show when={payLink()}>
               {" "}
               <a href={payLink()} target="_blank" rel="noreferrer">
@@ -374,30 +336,21 @@ export function Vip() {
             </Show>
           </Text>
         </Show>
-        <Show when={error()}>
-          <Text>{error()}</Text>
-        </Show>
         <Text size="small">
-          <Trans>
-            You pay on Mercado Pago's page: Konkordh never sees your card or
-            bank details. Buying again adds the days to the ones you have.
-            Changed your mind before sharing your screen with it? Ask for a
-            refund within 7 days, with the button under Your purchases.
-            Refunds are for up to 2 purchases per account: after the second,
-            the account can't buy any more, as repeated refunds go against
-            the terms.
-          </Trans>{" "}
+          Você paga na página do Mercado Pago: o Konkordh nunca vê os dados do
+          seu cartão ou banco. Mudou de ideia? Peça o reembolso em até 7 dias,
+          em Suas compras. Depois de 2 reembolsos, a conta não compra mais.{" "}
           <a
             href="https://konkordh.com/termos-vip.html"
             target="_blank"
             rel="noreferrer"
           >
-            <Trans>VIP terms and privacy</Trans>
+            Termos do Apoiador e da loja
           </a>
         </Text>
       </Show>
 
-      <Show when={error() && !plans().length}>
+      <Show when={error()}>
         <Text>{error()}</Text>
       </Show>
       <Show when={orders().length}>
@@ -426,18 +379,10 @@ export function Vip() {
                   </>
                 }
               >
-                {/* Konkord: a pack or a piece of the
-                      customizations is told by its name */}
-                <Show
-                  when={order.goods}
-                  fallback={
-                    <Trans>
-                      {order.days} days · {money(order.cents)}
-                    </Trans>
-                  }
-                >
-                  {order.title ?? "Personalização"} · {money(order.cents)}
-                </Show>
+                {order.goods
+                  ? (order.title ?? "Personalização")
+                  : orderName(order)}{" "}
+                · {money(order.cents)}
               </CategoryButton>
             )}
           </For>
@@ -506,39 +451,20 @@ export function Vip() {
                           when={confirmRefund() === order.order}
                           fallback={<Trans>click to ask for a refund</Trans>}
                         >
-                          <Show
-                            when={!order.refundLast}
-                            fallback="clique de novo para confirmar: o dinheiro volta e esta conta não poderá mais comprar"
-                          >
-                            <Show
-                              when={order.goods}
-                              fallback={
-                                <Trans>
-                                  click again to confirm: the money goes back
-                                  and the days go away
-                                </Trans>
-                              }
-                            >
-                              clique de novo para confirmar: o dinheiro volta e
-                              a compra deixa de ser sua
-                            </Show>
-                          </Show>
+                          {order.refundLast
+                            ? "clique de novo para confirmar: o dinheiro volta e esta conta não poderá mais comprar"
+                            : order.goods
+                              ? "clique de novo para confirmar: o dinheiro volta e a compra deixa de ser sua"
+                              : "clique de novo para confirmar: o dinheiro volta e a estrela sai"}
                         </Show>
                       </Show>
                     }
                   >
-                    <Show
-                      when={order.goods}
-                      fallback={
-                        <Trans>
-                          Refund {order.days} days · {money(order.cents)} (
-                          {day(order.created)})
-                        </Trans>
-                      }
-                    >
-                      Reembolsar {order.title ?? "Personalização"} ·{" "}
-                      {money(order.cents)} ({day(order.created)})
-                    </Show>
+                    Reembolsar{" "}
+                    {order.goods
+                      ? (order.title ?? "Personalização")
+                      : orderName(order)}{" "}
+                    · {money(order.cents)} ({day(order.created)})
                   </CategoryButton>
                 )}
               </For>
@@ -550,24 +476,26 @@ export function Vip() {
   );
 }
 
-/** Konkord: the check before buying, blinking until it is run */
-const blinking = css({
-  display: "contents",
-  "& > *": {
-    animation: "konkord-attention 1.6s ease-in-out infinite",
+/** Konkord: the amount, big and plain */
+const supportBox = css({
+  display: "flex",
+  alignItems: "center",
+  gap: "8px",
+  maxWidth: "240px",
+  padding: "10px 14px",
+  borderRadius: "12px",
+  background: "var(--md-sys-color-surface-container-high)",
+  color: "var(--md-sys-color-on-surface)",
+  fontSize: "20px",
+  fontWeight: 600,
+  "&:focus-within": { outline: "2px solid var(--md-sys-color-primary)" },
+  "& input": {
+    flex: 1,
+    minWidth: 0,
+    background: "transparent",
+    border: "none",
+    outline: "none",
+    color: "inherit",
+    font: "inherit",
   },
-  "@media (prefers-reduced-motion: reduce)": {
-    "& > *": { animation: "none" },
-  },
-});
-
-/** Konkord: a ring turning while the check runs */
-const spinning = css({
-  display: "block",
-  width: "20px",
-  height: "20px",
-  borderRadius: "50%",
-  border: "2.5px solid currentColor",
-  borderTopColor: "transparent",
-  animation: "konkord-spin 0.9s linear infinite",
 });

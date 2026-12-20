@@ -1,3 +1,4 @@
+import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 import {
   TrackLoop,
@@ -84,8 +85,44 @@ export function VoiceCallCardPiP() {
     return shown(own) ? own : undefined;
   };
 
+  // Konkord (the back button wasn't clear to people): a double
+  // click on the small window goes back to the call, with what it shows in
+  // focus there
+  const navigate = useNavigate();
+  const backToCall = (event: Event) => {
+    if ((event.target as Element).closest?.("[data-pip-actions]")) return;
+    const track = pipTrack();
+    if (track && !voice.isFocus(track)) voice.toggleFocus(track);
+    navigate(voice.channel()?.path ?? "");
+    state.appDrawer()?.setShown(true);
+  };
+  // (a phone may not turn two taps into a double click, Safari on the
+  // iPhone above all: two taps close in time and place count too; both
+  // coming is harmless, the second finds it in focus already). Counted on the
+  // click, a tap's last event: going back as the finger lifted, the click
+  // landed on the stream in the call and took it out of focus
+  let touch = false;
+  let lastTap: { at: number; x: number; y: number } | undefined;
+  const tapped = (event: MouseEvent) => {
+    if (!touch) return;
+    const last = lastTap;
+    lastTap = { at: event.timeStamp, x: event.clientX, y: event.clientY };
+    if (
+      last &&
+      event.timeStamp - last.at < DOUBLE_TAP_MS &&
+      Math.hypot(event.clientX - last.x, event.clientY - last.y) < 30
+    ) {
+      lastTap = undefined;
+      backToCall(event);
+    }
+  };
+
   return (
-    <MiniCard>
+    <MiniCard
+      onDblClick={backToCall}
+      onPointerUp={(event) => (touch = event.pointerType === "touch")}
+      onClick={tapped}
+    >
       <VoiceCallCardStatus pip />
       <Show when={!pipTrack()} fallback={<MiniVideoTile track={pipTrack()!} />}>
         <Row align justify grow wrap gap="md">
@@ -102,6 +139,9 @@ export function VoiceCallCardPiP() {
     </MiniCard>
   );
 }
+
+/** Konkord: two taps this close in time are a double tap */
+const DOUBLE_TAP_MS = 350;
 
 /**
  * Konkord: pictures as large as the small card allows: two people alone

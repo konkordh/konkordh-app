@@ -10,7 +10,10 @@
  *  - after the gain, the top of the signal is rounded off before the
  *    ceiling instead of cut flat: a loud sound still comes out louder, and
  *    nothing leaves over the ceiling.
- * Up to 100% nothing changes (the slider's value times the signal, no chain).
+ * Konkord: under 100% too the slider counts in what is heard. It was the
+ * signal times the value: 50% was -6 dB, heard as about two thirds, and 20%
+ * still about half. Now 50% is heard as half (-10 dB), 25% as a quarter
+ * (-20 dB). Up to 100% no chain (the element's volume).
  * Measured in a real browser by a test script
  */
 
@@ -18,12 +21,13 @@
 export const BOOST_EXPONENT = Math.log2(10 ** 0.5);
 
 /**
- * What one slider multiplies the signal by
+ * What one slider multiplies the signal by (half on the slider: heard half
+ * as loud, -10 dB; twice: heard twice, +10 dB)
  * @param value The slider's value (1 = 100%)
  */
 export function sliderGain(value: number) {
   if (!(value > 0)) return 0;
-  return value > 1 ? value ** BOOST_EXPONENT : value;
+  return value ** BOOST_EXPONENT;
 }
 
 /**

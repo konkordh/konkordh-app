@@ -5,11 +5,15 @@ import { useNavigate } from "@solidjs/router";
 import { ServerPublicInvite } from "@stoat/lib";
 import { useMutation } from "@tanstack/solid-query";
 
+import { isMemberServer } from "@revolt/common/hiddenRoles";
 import { konkordVoice } from "@revolt/rtc/konkordVoice";
 import { Avatar, Dialog, DialogProps, Row } from "@revolt/ui";
 
 import { useModals } from "..";
 import { Modals } from "../types";
+
+/** Konkord: time for Stoat to know a new member (as KonkordMember.tsx) */
+const AFTER_JOIN_MS = 1500;
 
 /**
  * Modal to join a server
@@ -19,14 +23,25 @@ export function InviteModal(props: DialogProps & Modals & { type: "invite" }) {
   const { showError } = useModals();
 
   const join = useMutation(() => ({
-    mutationFn: () => (props.invite as ServerPublicInvite).join(),
+    mutationFn: async () => {
+      const server = await (props.invite as ServerPublicInvite).join();
+      // Konkord: our servers' channels show only with the role our
+      // server gives; asked before going in (the channel asked for wasn't
+      // visible yet, and the app showed "abra-o-konkordh", the note for
+      // Stoat's own app). Stoat needs a moment to know the new member
+      if (isMemberServer(server.id)) {
+        await new Promise((done) => setTimeout(done, AFTER_JOIN_MS));
+        await konkordVoice.claimMember();
+      }
+      return server;
+    },
     onSuccess(server) {
       // Konkord: who brought whom (the group's moderators see it)
       konkordVoice.inviteNote("joined", {
         code: (props.invite as ServerPublicInvite).code,
         group: server.id,
       });
-      navigate(server.path);
+      navigate(props.then ?? server.path);
     },
     onError: showError,
   }));

@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, on, Show } from "solid-js";
 import {
   TrackReference,
   useEnsureParticipant,
@@ -27,6 +27,7 @@ import { VoiceStatefulUserIcons } from "../VoiceStatefulUserIcons";
 import { isStandIn } from "../../../../../rtc/hiddenVideo";
 
 import { DirectVideo } from "./DirectVideo";
+import { keepOverControls } from "./overControls";
 import { OwnStreamPreview } from "./OwnStreamPreview";
 import { StreamerPreview } from "./StreamerPreview";
 import { StreamMixer, WatchedStreamActions } from "./StreamMixer";
@@ -63,6 +64,9 @@ export function ParticipantTile(props: TileProps) {
   const user = useUser(participant.identity);
 
   let videoRef: HTMLVideoElement | undefined;
+
+  const [tileRef, setTileRef] = createSignal<HTMLDivElement>();
+  keepOverControls(tileRef, () => voice.layout() === "fullscreen");
 
   const [videoDims, setVideoDims] = createSignal<{
     height: number;
@@ -154,9 +158,28 @@ export function ParticipantTile(props: TileProps) {
       height: videoRef?.videoHeight || 0,
       width: videoRef?.videoWidth || 0,
     });
+  // Konkord (print): a stream no longer watched kept the size
+  // of its last picture; one square or tall (the stand-in a closing link
+  // sends) left the tile in focus a narrow column, "Assistir transmissão"
+  // cut. Without the picture it has no size: the 16:9 box again (and
+  // watching again counts as connecting until the picture comes)
+  createEffect(
+    on(watched, (now) => {
+      if (!now) setVideoDims({ height: 0, width: 0 });
+    }),
+  );
 
   const getHeight = () => {
-    if (!props.focus || videoDims().height == 0) return {};
+    if (!props.focus) return {};
+    // Konkord: no picture yet (a stream not watched, a camera
+    // connecting): a 16:9 box. Without one its size came from what is drawn
+    // in it, nothing: a strip 42 px tall that cut "Assistir transmissão"
+    if (videoDims().height == 0)
+      return {
+        height: "min(var(--vc-w) * 9 / 16, 100%)",
+        "aspect-ratio": "16 / 9",
+        "max-width": "100%",
+      };
     // Calculate the aspect ratio
     const ratio = videoDims().width / videoDims().height;
 
@@ -168,6 +191,7 @@ export function ParticipantTile(props: TileProps) {
   return (
     <Show when={!isScreenShare() || !isRemoteScreenShareMuted()}>
       <div
+        ref={setTileRef}
         class={
           tile({
             // Konkord: without video the ring is on the picture instead
@@ -227,7 +251,7 @@ export function ParticipantTile(props: TileProps) {
             when={!isScreenShare() || watched()}
             fallback={
               <WatchPrompt
-                viewers={viewers().length}
+                viewers={viewers()}
                 // Konkord: on our voice server, say whose stream it is and
                 // show its latest picture
                 preview={
@@ -365,22 +389,36 @@ export function ParticipantTile(props: TileProps) {
             Sua transmissão está sem som
           </div>
         </Show>
-        {/* Konkord: who watches, always on the stream (names on hover) */}
-        <Show when={isScreenShare() && watched()}>
+        {/* Konkord: who watches our own stream, in its corner (names on
+            hover); a stream we watch has it in its bar */}
+        <Show when={isScreenShare() && participant.isLocal}>
           <ViewerCount ids={viewers()} />
         </Show>
         <Show when={qualityMenu() && isScreenShare() && participant.isLocal}>
           <StreamQualityMenu onClose={() => setQualityMenu(false)} />
         </Show>
         <Show when={isScreenShare() && !participant.isLocal && watched()}>
+          {/* Konkord: everything about it in one bar along
+              its bottom; who watches counts us once the picture came ("1"
+              while still connecting) */}
           <WatchedStreamActions
             identity={participant.identity}
             open={mixer()}
             compact={!props.focus}
-            aside={statsVisible()}
             connecting={videoDims().height === 0}
+            name={user().username}
+            viewers={
+              videoDims().height > 0
+                ? viewers()
+                : viewers().filter(
+                    (id) => id !== voice.room()?.localParticipant.identity,
+                  )
+            }
+            stats={statsVisible()}
             onSound={() => setMixer((open) => !open)}
             onStop={() => voice.toggleWatch(participant.identity, false)}
+            onReload={() => voice.reloadStream(participant.identity)}
+            onStats={() => setStatsVisible((visible) => !visible)}
           />
         </Show>
         <Show
@@ -391,119 +429,157 @@ export function ParticipantTile(props: TileProps) {
             onClose={() => setMixer(false)}
           />
         </Show>
-        <Overlay
-          showOnHover={isScreenShare()}
-          centered={!isVideo() && !isScreenShare()}
-        >
-          <OverlayInner>
-            <NameBadge>
-              <Show when={isScreenShare()}>
-                <Symbol size={14}>desktop_windows</Symbol>
-              </Show>
-              <OverflowingText>{user().username}</OverflowingText>
-              {/* Konkord: playing a game of the call: click to watch */}
-              <Show when={!isScreenShare()}>
-                <GameChip userId={participant.identity} />
-              </Show>
-            </NameBadge>
-            <Row gap="md">
-              <Show when={isScreenShare() && participant.isLocal}>
-                <span
-                  data-stream-menu-toggle
-                  style={{ display: "inline-flex", cursor: "pointer" }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setQualityMenu((open) => !open);
-                  }}
-                  use:floating={{
-                    tooltip: {
-                      placement: "top",
-                      content: "Qualidade da transmissão",
-                    },
-                  }}
-                >
-                  <Symbol size={18} fill={qualityMenu()}>
-                    settings
-                  </Symbol>
-                </span>
-              </Show>
-              <Show when={isScreenShare() && !participant.isLocal && watched()}>
-                {/* Konkord: a stuck picture is fixed by watching it again */}
-                <span
-                  style={{ display: "inline-flex", cursor: "pointer" }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    voice.reloadStream(participant.identity);
-                  }}
-                  use:floating={{
-                    tooltip: {
-                      placement: "top",
-                      content: "Recarregar transmissão (se travou)",
-                    },
-                  }}
-                >
-                  <Symbol size={18}>refresh</Symbol>
-                </span>
-              </Show>
-              <Show when={!isScreenShare() && watchingOthers().length}>
-                <span
-                  style={{ display: "inline-flex" }}
-                  use:floating={{
-                    tooltip: {
-                      placement: "top",
-                      content: () => (
-                        <NameList ids={watchingOthers()} title={t`Watching`} />
-                      ),
-                      aria: t`Watching`,
-                    },
-                  }}
-                >
-                  <Symbol size={18}>visibility</Symbol>
-                </span>
-              </Show>
-              <Show when={isVideo() || isScreenShare()}>
-                <span
-                  style={{ display: "inline-flex", cursor: "pointer" }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setStatsVisible((visible) => !visible);
-                  }}
-                  use:floating={{
-                    tooltip: {
-                      placement: "top",
-                      content: t`Stream stats`,
-                    },
-                  }}
-                >
-                  <Symbol size={18} fill={statsVisible()}>
-                    info
-                  </Symbol>
-                </span>
-              </Show>
-              {isScreenShare() ? (
-                <Show when={isScreenShareAudioUserMuted()}>
-                  <Symbol
-                    size={18}
-                    color={
-                      isScreenShareAudioUserMuted() === "by-user"
-                        ? "var(--md-sys-color-error)"
-                        : undefined
-                    }
-                  >
-                    no_sound
-                  </Symbol>
+        {/* (a stream we watch has all of this in its bar) */}
+        <Show when={!(isScreenShare() && !participant.isLocal && watched())}>
+          <Overlay
+            showOnHover={isScreenShare()}
+            centered={!isVideo() && !isScreenShare()}
+          >
+            <OverlayInner>
+              <NameBadge>
+                <Show when={isScreenShare()}>
+                  <Symbol size={14}>desktop_windows</Symbol>
                 </Show>
-              ) : (
-                <VoiceStatefulUserIcons
-                  userId={participant.identity}
-                  muted={isMuted()}
-                  deafened={voice.isDeafened(participant.identity)}
-                  camera={isVideo()}
-                />
-              )}
-            </Row>
-          </OverlayInner>
-        </Overlay>
+                <OverflowingText>{user().username}</OverflowingText>
+                {/* Konkord: playing a game of the call: click to watch */}
+                <Show when={!isScreenShare()}>
+                  <GameChip userId={participant.identity} />
+                </Show>
+              </NameBadge>
+              <Row gap="md">
+                <Show when={isScreenShare() && participant.isLocal}>
+                  <span
+                    data-stream-menu-toggle
+                    style={{ display: "inline-flex", cursor: "pointer" }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setQualityMenu((open) => !open);
+                    }}
+                    use:floating={{
+                      tooltip: {
+                        placement: "top",
+                        content: "Qualidade da transmissão",
+                      },
+                    }}
+                  >
+                    <Symbol size={18} fill={qualityMenu()}>
+                      settings
+                    </Symbol>
+                  </span>
+                </Show>
+                <Show
+                  when={isScreenShare() && !participant.isLocal && watched()}
+                >
+                  {/* Konkord: a stuck picture is fixed by watching it again */}
+                  <span
+                    style={{ display: "inline-flex", cursor: "pointer" }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      voice.reloadStream(participant.identity);
+                    }}
+                    use:floating={{
+                      tooltip: {
+                        placement: "top",
+                        content: "Recarregar transmissão (se travou)",
+                      },
+                    }}
+                  >
+                    <Symbol size={18}>refresh</Symbol>
+                  </span>
+                </Show>
+                {/* Konkord: stop seeing someone's camera without
+                  the menu (a long touch on the phone): back to "Ver câmera",
+                  and nothing more of it comes in */}
+                <Show
+                  when={
+                    !isScreenShare() &&
+                    !participant.isLocal &&
+                    isVideo() &&
+                    state.settings.getValue("konkord:camera_ask") !== false
+                  }
+                >
+                  <button
+                    type="button"
+                    class={closeCamera}
+                    aria-label="Fechar câmera"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      state.voice.setCameraSeen(participant.identity, false);
+                    }}
+                    use:floating={{
+                      tooltip: {
+                        placement: "top",
+                        content:
+                          "Fechar a câmera desta pessoa (para de chegar). Para ver de novo, clique em Ver câmera.",
+                      },
+                    }}
+                  >
+                    <Symbol size={18}>videocam_off</Symbol>
+                  </button>
+                </Show>
+                <Show when={!isScreenShare() && watchingOthers().length}>
+                  <span
+                    style={{ display: "inline-flex" }}
+                    use:floating={{
+                      tooltip: {
+                        placement: "top",
+                        content: () => (
+                          <NameList
+                            ids={watchingOthers()}
+                            title={t`Watching`}
+                          />
+                        ),
+                        aria: t`Watching`,
+                      },
+                    }}
+                  >
+                    <Symbol size={18}>visibility</Symbol>
+                  </span>
+                </Show>
+                <Show when={isVideo() || isScreenShare()}>
+                  <span
+                    style={{ display: "inline-flex", cursor: "pointer" }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setStatsVisible((visible) => !visible);
+                    }}
+                    use:floating={{
+                      tooltip: {
+                        placement: "top",
+                        content: t`Stream stats`,
+                      },
+                    }}
+                  >
+                    <Symbol size={18} fill={statsVisible()}>
+                      info
+                    </Symbol>
+                  </span>
+                </Show>
+                {isScreenShare() ? (
+                  <Show when={isScreenShareAudioUserMuted()}>
+                    <Symbol
+                      size={18}
+                      color={
+                        isScreenShareAudioUserMuted() === "by-user"
+                          ? "var(--md-sys-color-error)"
+                          : undefined
+                      }
+                    >
+                      no_sound
+                    </Symbol>
+                  </Show>
+                ) : (
+                  <VoiceStatefulUserIcons
+                    userId={participant.identity}
+                    muted={isMuted()}
+                    deafened={voice.isDeafened(participant.identity)}
+                    camera={isVideo()}
+                  />
+                )}
+              </Row>
+            </OverlayInner>
+          </Overlay>
+        </Show>
       </div>
     </Show>
   );
@@ -676,6 +752,11 @@ const AvatarOnly = styled("div", {
     display: "grid",
     placeItems: "center",
     overflow: "hidden",
+    // Konkord: the picture in the middle, as tall as half the tile; on a short
+    // tile (a phone's) the name keeps its line below and the picture moves up
+    // (it covered the name)
+    gridTemplateRows:
+      "minmax(0, 1fr) max(28px, min(max(52%, 64px), 100% - 36px)) minmax(36px, 1fr)",
 
     // TODO: Refactor the avatar component to be reactive later.
     // Konkord: big enough to see (and to watch an animated picture move)
@@ -683,23 +764,38 @@ const AvatarOnly = styled("div", {
     // it into a flat oval when the phone's tile was short)
     "& > *": {
       width: "auto !important",
-      height: "52% !important",
-      minHeight: "min(64px, 100%)",
-      maxHeight: "100%",
+      height: "100% !important",
       aspectRatio: "1",
       borderRadius: "50%",
-      boxShadow: "0 0 0 4px transparent",
-      transition: "box-shadow .2s ease-out",
+      gridArea: "2/1",
+    },
+
+    // Konkord: who talks glows green, fading out at the edge;
+    // a solid ring was taken for the picture's frame. Lit at once, it fades
+    // away slowly. A layer of its own behind the picture, always drawn, and
+    // only its opacity changes: the shadow itself fading was drawn again at
+    // every frame, for as long as people talked. In 12 steps: not a new
+    // picture at every frame of a fast screen
+    isolation: "isolate",
+    "&::after": {
+      content: '""',
+      zIndex: -1,
+      gridArea: "2/1",
+      height: "100%",
+      aspectRatio: "1",
+      borderRadius: "50%",
+      pointerEvents: "none",
+      boxShadow:
+        "0 0 24px 10px color-mix(in srgb, var(--konkord-speaking, #23a55a) 85%, transparent), 0 0 60px 26px color-mix(in srgb, var(--konkord-speaking, #23a55a) 45%, transparent), 0 0 110px 46px color-mix(in srgb, var(--konkord-speaking, #23a55a) 20%, transparent)",
+      opacity: 0,
+      willChange: "opacity",
+      transition: "opacity .9s steps(12)",
     },
   },
   variants: {
-    // Konkord: the speaking ring around the picture, lit instantly
     speaking: {
       true: {
-        "& > *": {
-          boxShadow: "0 0 0 4px var(--konkord-speaking, #23a55a)",
-          transition: "box-shadow 0s",
-        },
+        "&::after": { opacity: 1, transition: "opacity .1s ease-out" },
       },
     },
   },
@@ -711,6 +807,7 @@ const Overlay = styled("div", {
     gridArea: "1/1",
 
     padding: "var(--gap-md) var(--gap-lg)",
+    paddingBottom: "calc(var(--gap-md) + var(--konkord-over-controls, 0px))",
 
     opacity: 1,
     display: "flex",
@@ -774,6 +871,7 @@ const seeCamera = css({
   justifySelf: "center",
   zIndex: 2,
   margin: "var(--gap-md)",
+  marginBottom: "calc(var(--gap-md) + var(--konkord-over-controls, 0px))",
   display: "flex",
   alignItems: "center",
   gap: "6px",
@@ -788,6 +886,26 @@ const seeCamera = css({
   boxShadow: "0 4px 14px rgba(0, 0, 0, 0.35)",
   transition: "transform 0.15s ease-out, filter 0.15s ease-out",
   "&:hover": { filter: "brightness(1.1)", transform: "translateY(-1px)" },
+});
+
+// Konkord: big enough for a finger, dark behind it to show on any picture
+const closeCamera = css({
+  // (above the video: a touch there hit the video, the phone tour)
+  position: "relative",
+  zIndex: 2,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: "32px",
+  height: "32px",
+  padding: 0,
+  border: "none",
+  borderRadius: "var(--borderRadius-full)",
+  color: "#fff",
+  background: "rgba(0, 0, 0, 0.55)",
+  cursor: "pointer",
+  transition: "background 0.15s ease-out",
+  "&:hover": { background: "rgba(0, 0, 0, 0.8)" },
 });
 
 const noAudioHint = css({

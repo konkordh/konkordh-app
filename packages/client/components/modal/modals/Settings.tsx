@@ -73,7 +73,7 @@ export function SettingsModal(
 
   return (
     <Portal mount={document.getElementById("floating")!}>
-      <div class={settingsFrame} inert={!props.show}>
+      <div class={settingsFrame} inert={!props.show} data-tab-scope>
         <Presence>
           <Show when={props?.show}>
             <Motion.div

@@ -1,6 +1,5 @@
 import { Trans } from "@lingui/solid/macro";
 import { Server } from "@stoat/lib";
-import { css } from "styled-system/css";
 
 import { useClient, useClientLifecycle } from "@revolt/client";
 import { useInstance } from "@revolt/instance";
@@ -9,8 +8,8 @@ import { useModals } from "@revolt/modal";
 import { ColouredText, Column, Symbol } from "@revolt/ui";
 
 import { SettingsConfiguration } from ".";
-import { AboutKonkordh } from "./user/AboutKonkordh";
 import { AccountCard, BackCard } from "./user/_AccountCard";
+import { AboutKonkordh } from "./user/AboutKonkordh";
 import { MyAccount } from "./user/Account";
 import AdvancedSettings from "./user/Advanced";
 import { AppearanceMenu } from "./user/appearance";
@@ -118,9 +117,7 @@ const Config: SettingsConfiguration<{ server: Server }> = {
       ),
       // Konkord: our versions, pages and the Stoat account's, in one card
       append: (
-        <AboutKonkordh
-          stoatLinks={config.features.legal_links || undefined}
-        />
+        <AboutKonkordh stoatLinks={config.features.legal_links || undefined} />
       ),
       entries: [
         {
@@ -143,22 +140,22 @@ const Config: SettingsConfiguration<{ server: Server }> = {
               title: <Trans>Sessions</Trans>,
             },
             // Konkord: profile customizations (decoration, nameplate, ...); above
-            // VIP, as the two shortcuts in the conversations list (one order
+            // Apoiador, as the two shortcuts in the conversations list (one order
             // there, the other here)
             {
               id: "cosmetics",
               icon: <Symbol size={20}>auto_awesome</Symbol>,
               title: <Trans>Customization</Trans>,
             },
-            // Konkord: VIP perks (free for everyone during the launch)
+            // Konkord: Apoiador, once VIP (the page id stays)
             {
               id: "vip",
               icon: (
-                <Symbol size={20} color="#f5c542">
-                  workspace_premium
+                <Symbol size={20} fill color="#f5c542">
+                  star
                 </Symbol>
               ),
-              title: <Trans>VIP</Trans>,
+              title: "Apoiador",
             },
           ],
         },
@@ -274,7 +271,9 @@ const Config: SettingsConfiguration<{ server: Server }> = {
               title: <Trans>What's New</Trans>,
             },
             {
-              href: "https://github.com/stoatchat",
+              // Konkord: our own source (AGPL-3.0, it says it comes from
+              // Stoat's), not Stoat's organisation (it opened github.com/stoatchat)
+              href: "https://github.com/konkordh/konkordh-app",
               icon: <Symbol size={20}>memory</Symbol>,
               title: <Trans>Source Code</Trans>,
             },

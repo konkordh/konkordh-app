@@ -9,7 +9,7 @@ import { css } from "styled-system/css";
  * `isolation: isolate` (it sits under the row's content).
  */
 export function Nameplate(props: {
-  plate?: { file: string; still: string; big?: boolean };
+  plate?: { file: string; still: string; small?: string; big?: boolean };
   animate?: boolean;
 }) {
   return (
@@ -28,9 +28,21 @@ export function Nameplate(props: {
             alt=""
             draggable={false}
           />
+          {/* Konkord: the half-size copy where it is enough (a row
+              of a list shows the plate ~225 px wide; the picture is 640):
+              the browser picks by the plate's width ("auto", which needs
+              lazy loading, set before
+              the picture or the browser has already picked) */}
           <img
             data-cosmetic-anim
             class={picture}
+            loading={plate().small ? "lazy" : undefined}
+            sizes={plate().small ? "auto" : undefined}
+            srcset={
+              plate().small
+                ? `${plate().small} 320w, ${plate().file} 640w`
+                : undefined
+            }
             src={plate().file}
             alt=""
             draggable={false}

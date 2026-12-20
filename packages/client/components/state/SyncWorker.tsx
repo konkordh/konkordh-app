@@ -37,10 +37,24 @@ export function SyncWorker() {
       (newState) => {
         if (newState === State.Connected) {
           const c = client();
-          state.sync.initialSync(c);
+          // Konkord: nothing goes up before the account's answer, so one that
+          // got lost is asked again
+          let again: ReturnType<typeof setTimeout> | undefined;
+          let left = false;
+          const ask = () =>
+            state.sync.initialSync(c).catch((error) => {
+              console.warn("[konkord] settings", error);
+              if (!left) again = setTimeout(ask, 15_000);
+            });
+          ask();
 
           c.events.addListener("event", handleEvent);
-          onCleanup(() => c.events.removeListener("event", handleEvent));
+          onCleanup(() => {
+            left = true;
+            clearTimeout(again);
+            state.sync.disconnected();
+            c.events.removeListener("event", handleEvent);
+          });
         }
       },
     ),
@@ -48,13 +62,10 @@ export function SyncWorker() {
 
   // sync LOCAL->REMOTE settings
   createEffect(
-    on(
-      [() => state.sync.shouldSync, lifecycle.state],
-      ([shouldSync, newState]) => {
-        if (shouldSync && newState === State.Connected) throttledSave();
-        if (newState !== State.Connected) throttledSave.clear();
-      },
-    ),
+    on([() => state.sync.canSave, lifecycle.state], ([canSave, newState]) => {
+      if (canSave && newState === State.Connected) throttledSave();
+      if (newState !== State.Connected) throttledSave.clear();
+    }),
   );
 
   return null;

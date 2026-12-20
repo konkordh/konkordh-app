@@ -49,6 +49,28 @@ function unitsBeforeSlice(data: Uint8Array) {
   return { units, sliceAt };
 }
 
+/**
+ * Konkord: a frame without its SPS and PPS, as AMD's encoder gives every key
+ * frame after the first (tests make one, see keepParameterSets.ts)
+ */
+export function withoutParameterSets(data: Uint8Array): Uint8Array {
+  const { units, sliceAt } = unitsBeforeSlice(data);
+  const kept = units.filter((u) => u.type !== SPS && u.type !== PPS);
+  if (kept.length === units.length) return data;
+  const rest = data.subarray(sliceAt);
+  const out = new Uint8Array(
+    kept.reduce((sum, u) => sum + 4 + u.end - u.start, 0) + rest.length,
+  );
+  let at = 0;
+  for (const u of kept) {
+    out.set(START, at);
+    out.set(data.subarray(u.start, u.end), at + 4);
+    at += 4 + u.end - u.start;
+  }
+  out.set(rest, at);
+  return out;
+}
+
 export class ParameterSets {
   #sps: Uint8Array[] = [];
   #pps: Uint8Array[] = [];

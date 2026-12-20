@@ -1,10 +1,4 @@
-import {
-  type Accessor,
-  For,
-  Show,
-  createResource,
-  onCleanup,
-} from "solid-js";
+import { type Accessor, For, Show, createResource, onCleanup } from "solid-js";
 
 import { css } from "styled-system/css";
 
@@ -88,9 +82,18 @@ export function ProfileEffect(props: { effect?: WornItem }) {
             alt=""
             draggable={false}
           />
+          {/* Konkord: the 340 px copy on a card of that width (the
+              picture is 510): the browser picks by the card's width (lazy set before the picture) */}
           <img
             data-cosmetic-anim
             class={effectPicture}
+            loading={effect().small ? "lazy" : undefined}
+            sizes={effect().small ? "auto" : undefined}
+            srcset={
+              effect().small
+                ? `${effect().small} 340w, ${effect().file} 510w`
+                : undefined
+            }
             src={effect().file}
             alt=""
             draggable={false}

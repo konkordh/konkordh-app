@@ -13,8 +13,8 @@ import {
 import { Portal } from "solid-js/web";
 
 import { createResizeObserver } from "@solid-primitives/resize-observer";
-import { Track } from "livekit-client";
 import { Channel } from "@stoat/lib";
+import { Track } from "livekit-client";
 import { styled } from "styled-system/jsx";
 
 import { canFullscreen } from "@revolt/common/lib/browserSupport";
@@ -461,6 +461,11 @@ const Float = styled("div", {
         height: "100dvh",
         top: 0,
         // Width is set by floating logic in effect above
+        // Konkord: when the browser refuses its full screen only this layout is
+        // left: the theme's background here too (styles.css gives it to
+        // #floating:fullscreen), the conversation showed through the call
+        background:
+          "var(--konkord-app-bg, var(--md-sys-color-surface-container-lowest))",
       },
     },
   },

@@ -1,4 +1,4 @@
-import { RangeSetBuilder } from "@codemirror/state";
+import { Range } from "@codemirror/state";
 import {
   Decoration,
   DecorationSet,
@@ -39,7 +39,9 @@ const markPlugin = ViewPlugin.fromClass(
     }
 
     buildDecorations(view: EditorView): DecorationSet {
-      const builder = new RangeSetBuilder<Decoration>();
+      // Konkord: sorted at the end. Added kind by kind to a builder, a formula
+      // before a spoiler was "out of order" and took all the marks away
+      const ranges: Range<Decoration>[] = [];
       const spoilerRegex = /\|\|([\s\S]+?)\|\|/g;
       const katexRegex = /\$\$([\s\S]+?)\$\$/g;
 
@@ -50,25 +52,25 @@ const markPlugin = ViewPlugin.fromClass(
         while ((match = spoilerRegex.exec(text)) !== null) {
           const start = from + match.index;
           const end = start + match[0].length;
-          builder.add(start, start + 2, spoilerMark);
-          builder.add(start + 2, end - 2, spoilerTextMark);
-          builder.add(end - 2, end, spoilerMark);
+          ranges.push(spoilerMark.range(start, start + 2));
+          ranges.push(spoilerTextMark.range(start + 2, end - 2));
+          ranges.push(spoilerMark.range(end - 2, end));
         }
 
         while ((match = katexRegex.exec(text)) !== null) {
           const start = from + match.index;
           const end = start + match[0].length;
-          builder.add(start + 2, end - 2, katexMark);
+          ranges.push(katexMark.range(start + 2, end - 2));
         }
 
         while ((match = RE_TIMESTAMP.exec(text)) !== null) {
           const start = from + match.index;
           const end = start + match[0].length;
-          builder.add(start, end, timestampMark);
+          ranges.push(timestampMark.range(start, end));
         }
       }
 
-      return builder.finish();
+      return Decoration.set(ranges, true);
     }
   },
   {

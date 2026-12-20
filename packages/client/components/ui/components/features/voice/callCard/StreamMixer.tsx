@@ -71,10 +71,14 @@ export function WatchedStreamActions(props: {
   identity: string;
   open: boolean;
   compact?: boolean;
-  aside?: boolean;
   connecting?: boolean;
+  name?: string;
+  viewers?: string[];
+  stats?: boolean;
   onSound: () => void;
   onStop: () => void;
+  onReload?: () => void;
+  onStats?: () => void;
 }) {
   const state = useState();
   const apps = useStreamApps(() => props.identity);
@@ -90,10 +94,14 @@ export function WatchedStreamActions(props: {
       muted={state.voice.getScreenShareMuted(props.identity)}
       open={props.open}
       compact={props.compact}
-      aside={props.aside}
       connecting={props.connecting}
+      name={props.name}
+      viewers={props.viewers}
+      stats={props.stats}
       onSound={props.onSound}
       onStop={props.onStop}
+      onReload={props.onReload}
+      onStats={props.onStats}
     />
   );
 }
@@ -127,10 +135,11 @@ export function StreamMixer(props: { identity: string; onClose: () => void }) {
     <Menu
       ref={menu}
       style={{
-        "align-self": "start",
-        "justify-self": "start",
-        margin: "46px 0 0 var(--gap-md)",
-        "max-height": "calc(100% - 54px)",
+        // Konkord: over the stream's bar, under its sound button
+        "align-self": "end",
+        "justify-self": "end",
+        margin: "0 var(--gap-md) 52px 0",
+        "max-height": "calc(100% - 60px)",
         "overflow-y": "auto",
       }}
       onClick={(event) => event.stopPropagation()}

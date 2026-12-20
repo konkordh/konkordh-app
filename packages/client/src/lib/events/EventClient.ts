@@ -61,6 +61,13 @@ export interface EventClientOptions {
    * @default 10
    */
   connectTimeout: number;
+
+  /**
+   * Konkord: maximum time in seconds between the first message and the
+   * account's data ("Ready"), on the first try and on the following ones
+   * @default [15, 30]
+   */
+  readyTimeouts: [first: number, following: number];
 }
 
 /**
@@ -93,6 +100,9 @@ export class EventClient<
   #heartbeatIntervalReference: number | undefined;
   #pongTimeoutReference: number | undefined;
   #connectTimeoutReference: number | undefined;
+  #readyTimeoutReference: number | undefined;
+  /** Konkord: tries in a row that got no "Ready" in time */
+  #lateReady = 0;
 
   #lastError:
     | { type: "socket"; data: Event }
@@ -120,6 +130,7 @@ export class EventClient<
       heartbeatInterval: 30,
       pongTimeout: 10,
       connectTimeout: 10,
+      readyTimeouts: [15, 30],
       debug: false,
       ...options,
     };
@@ -156,9 +167,11 @@ export class EventClient<
     clearInterval(this.#heartbeatIntervalReference);
     clearTimeout(this.#connectTimeoutReference);
     clearTimeout(this.#pongTimeoutReference);
+    clearTimeout(this.#readyTimeoutReference);
     this.#heartbeatIntervalReference = undefined;
     this.#connectTimeoutReference = undefined;
     this.#pongTimeoutReference = undefined;
+    this.#readyTimeoutReference = undefined;
   }
 
   /**
@@ -216,7 +229,7 @@ export class EventClient<
 
     socket.onmessage = (event) => {
       if (this.#socket !== socket) return; // stale, a newer socket exists
-      clearInterval(this.#connectTimeoutReference);
+      clearTimeout(this.#connectTimeoutReference);
 
       if (this.#transportFormat === "json") {
         if (typeof event.data === "string") {
@@ -304,8 +317,20 @@ export class EventClient<
     switch (this.state()) {
       case ConnectionState.Connecting:
         if (event.type === "Authenticated") {
-          // no-op
+          // Konkord: Stoat can take the account and then not send its data:
+          // only the heartbeat noticed, 40 s later, and each new try could
+          // hang the same (95 s on "Connecting…" with the
+          // internet fine). Longer from the second try on: the data of
+          // someone in many groups on a slow network has to fit
+          clearTimeout(this.#readyTimeoutReference);
+          const seconds = this.options.readyTimeouts[this.#lateReady ? 1 : 0];
+          this.#readyTimeoutReference = setTimeout(() => {
+            this.#lateReady++;
+            this.disconnect();
+          }, seconds * 1e3) as never;
         } else if (event.type === "Ready") {
+          clearTimeout(this.#readyTimeoutReference);
+          this.#lateReady = 0;
           this.emit("event", event);
           this.setState(ConnectionState.Connected);
         } else {

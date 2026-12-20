@@ -4,7 +4,6 @@ import {
   Show,
   batch,
   createContext,
-  onCleanup,
   useContext,
 } from "solid-js";
 import { SetStoreFunction, createStore } from "solid-js/store";
@@ -239,17 +238,6 @@ export function useModals() {
  */
 export function ModalRenderer() {
   const modalController = useModals();
-
-  // Konkord: parts that can't load the modals (the call's stream menu) ask
-  // for the VIP screen with this event (OPEN_VIP_EVENT)
-  const openVip = () =>
-    modalController.openModal({
-      type: "settings",
-      config: "user",
-      context: { page: "vip" },
-    });
-  window.addEventListener("konkord-open-vip", openVip);
-  onCleanup(() => window.removeEventListener("konkord-open-vip", openVip));
 
   return (
     <>

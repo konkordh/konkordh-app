@@ -183,19 +183,23 @@ function ProfileHoverCard(props: {
     const scale = box.height / (card.offsetHeight || box.height);
     let above = 0;
     let below = 0;
-    for (const layer of card.querySelectorAll("[data-cosmetic-still]")) {
+    // (the still layer or the playing one, whichever is shown: a playing
+    // frame was cut off below, only the still one was measured)
+    for (const layer of card.querySelectorAll(
+      "[data-cosmetic-still], [data-cosmetic-anim]",
+    )) {
       const r = layer.getBoundingClientRect();
       if (!r.height) continue;
       above = Math.max(above, (box.top - r.top) / scale);
       below = Math.max(below, (r.bottom - box.bottom) / scale);
     }
+    // (not enough room for both: the card whole, its frame cut off. 16/12,
+    // the frame's top pushed the card's end under the window)
+    const lowest = Math.max(8, window.innerHeight - card.offsetHeight - 8);
     setTop(
-      Math.max(
-        8 + above,
-        Math.min(
-          props.place.top,
-          window.innerHeight - card.offsetHeight - below - 8,
-        ),
+      Math.min(
+        lowest,
+        Math.max(8 + above, Math.min(props.place.top, lowest - below)),
       ),
     );
   };

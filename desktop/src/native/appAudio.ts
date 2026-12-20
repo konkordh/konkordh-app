@@ -162,12 +162,15 @@ function ended(id: unknown, reason: unknown) {
   if (typeof id !== "string") return;
   const owner = owners.get(id);
   owners.delete(id);
+  restWorker();
   if (owner && !owner.isDestroyed()) {
     owner.send("appAudio:ended", id, typeof reason === "string" ? reason : "");
   }
 }
 
 function getWorker() {
+  // (in use: not the moment to rest, see restWorker)
+  clearTimeout(workerIdle);
   if (!worker) {
     const child = utilityProcess.fork(
       join(__dirname, "appAudioWorker.js"),
@@ -175,6 +178,8 @@ function getWorker() {
       { serviceName: "Konkord audio capture" },
     );
     worker = child;
+    // (a capture that started it looked at the mixer before it was running)
+    child.once("spawn", lookAtMixer);
     workerReady = new Promise((resolve) => {
       const timer = setTimeout(() => resolve(false), WORKER_READY_TIMEOUT_MS);
       child.on("message", (message: { type?: string; ok?: boolean }) => {
@@ -196,17 +201,42 @@ function getWorker() {
       },
     );
     child.on("exit", () => {
-      if (worker === child) {
-        worker = undefined;
-        workerReady = undefined;
-        // (a new worker starts with no gain)
-        sentGain = 1;
-      }
+      // (put to rest, see restWorker: the captures now belong to another one)
+      if (worker !== child) return;
+      forgetWorker();
       // every capture ended with it
       for (const id of [...owners.keys()]) ended(id, "capture stopped");
     });
   }
   return worker;
+}
+
+/**
+ * Konkord: the capture process (25 MB) was started by the question "does this
+ * PC do it?", asked in every call, and stayed for good. With nothing being
+ * captured it goes away after a while; the next capture starts it again
+ */
+const WORKER_IDLE_MS = 30_000;
+let workerIdle: ReturnType<typeof setTimeout> | undefined;
+
+function forgetWorker() {
+  worker = undefined;
+  workerReady = undefined;
+  // (a new worker starts with no gain)
+  sentGain = 1;
+}
+
+function restWorker() {
+  clearTimeout(workerIdle);
+  if (owners.size) return;
+  workerIdle = setTimeout(() => {
+    if (owners.size) return;
+    // forgotten first: a capture asked while it ends gets a new one
+    const child = worker;
+    forgetWorker();
+    child?.kill();
+  }, WORKER_IDLE_MS);
+  workerIdle.unref();
 }
 
 /** What Windows' volume mixer calls the capture's audio session */
@@ -273,6 +303,7 @@ function checkSupported() {
   supportCheck ??= (async () => {
     getWorker();
     const [sessions, ready] = await Promise.all([ask("sessions"), workerReady]);
+    restWorker();
     try {
       return ready === true && Array.isArray(JSON.parse(sessions));
     } catch {
@@ -303,6 +334,7 @@ function releasePage(contents: WebContents) {
     owners.delete(id);
     worker?.postMessage({ type: "stop", id });
   }
+  restWorker();
 }
 
 function watchPage(contents: WebContents) {
@@ -398,6 +430,7 @@ export function initAppAudio() {
     if (typeof id !== "string" || owners.get(id) !== event.sender) return;
     owners.delete(id);
     worker?.postMessage({ type: "stop", id });
+    restWorker();
   });
 
   app.on("will-quit", () => {

@@ -59,6 +59,7 @@ import {
   VoiceChannelPreview,
 } from "@revolt/ui/components/features/voice/VoiceChannelPreview";
 import { createDragHandle } from "@revolt/ui/components/utils/Draggable";
+import { createStillBanner } from "@revolt/ui/components/utils/sleep";
 import { shownWhenClosed } from "./closedCategory";
 import { isStoatOnlyCategory, withHiddenCategories } from "./stoatOnly";
 
@@ -280,6 +281,12 @@ export const ServerSidebar = (props: Props) => {
     }
   }
 
+  const [onBanner, setOnBanner] = createSignal(false);
+  const banner = createStillBanner(
+    () => props.server.banner?.createFileURL(true) ?? props.server.bannerURL,
+    onBanner,
+  );
+
   return (
     // Konkord: a plain element, the server menu never opened on the styled one
     <div
@@ -304,9 +311,11 @@ export const ServerSidebar = (props: Props) => {
             image
             placement="secondary"
             style={{
-              // Konkord: an animated banner plays
-              background: `url('${props.server.banner?.createFileURL(true) ?? props.server.bannerURL}')`,
+              // Konkord: an animated banner plays (see createStillBanner)
+              background: `url('${banner()}')`,
             }}
+            onPointerEnter={() => setOnBanner(true)}
+            onPointerLeave={() => setOnBanner(false)}
           >
             <ServerInfo
               server={props.server}

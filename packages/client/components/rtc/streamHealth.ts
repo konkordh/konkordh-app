@@ -306,6 +306,37 @@ export function decoderCap(a: DecodeReading, b: DecodeReading) {
   return b.height > 1080 ? 1080 : b.height > 720 ? 720 : undefined;
 }
 
+/**
+ * Konkord (a 1440p stream stayed at 1080 for him, for good):
+ * a computer busy for a moment (a game loading, a window dragged) asked for
+ * less and never asked for the full size again. The full size is tried again
+ * after this long; failing again soon after, twice as long each time
+ */
+export const DECODE_CAP_RETRY_MS = 2 * 60_000;
+const DECODE_CAP_RETRY_MAX_MS = 16 * 60_000;
+/** capped again within this long after trying the full size: it failed again */
+const DECODE_CAP_PROVED_MS = 60_000;
+
+/**
+ * Konkord: how long a new cap on our decoder lasts before the full size is
+ * tried again
+ * @param lastWait the last cap's wait (none: the first cap)
+ * @param liftedAt when the last cap was lifted
+ */
+export function decodeCapWait(
+  lastWait: number | undefined,
+  liftedAt: number | undefined,
+  now: number,
+) {
+  if (
+    lastWait === undefined ||
+    liftedAt === undefined ||
+    now - liftedAt >= DECODE_CAP_PROVED_MS
+  )
+    return DECODE_CAP_RETRY_MS;
+  return Math.min(lastWait * 2, DECODE_CAP_RETRY_MAX_MS);
+}
+
 /** A decoder behind decodes less than this share of what came, each second */
 const DECODER_BEHIND = 0.95;
 
@@ -314,8 +345,8 @@ const DECODER_BEHIND = 0.95;
  * Frames kept in line (none counted as thrown away yet) only count when the
  * decoder fell behind in every second of the row: half a second stopped (a
  * window dragged, the card busy) puts as many frames in line and is caught
- * up with right after. Asking for less is not undone, and costs the
- * streamer an encode when others watch it bigger.
+ * up with right after. Asking for less costs the streamer an encode when
+ * others watch it bigger, and lasts a while (see decodeCapWait).
  */
 export function decoderCapOver(readings: DecodeReading[]) {
   if (readings.length < 2) return;

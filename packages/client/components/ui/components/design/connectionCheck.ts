@@ -265,7 +265,7 @@ const STATE_TEXT: Record<string, string> = {
   Connecting: "abrindo a conexão",
   Reconnecting: "tentando de novo",
   Disconnected: "esperando a próxima tentativa",
-  Offline: "o Windows diz que está sem internet",
+  Offline: "o aparelho diz que está sem internet",
   config: "buscando a configuração do Stoat",
 };
 
@@ -301,4 +301,62 @@ export function stuckReportText(
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/**
+ * Konkord: the same advice for a phone (the Android app, or the site
+ * in a phone's browser): "PC", Windows' settings and the tray icon mean
+ * nothing there. The emulator showed "O seu PC não consegue…" in the app
+ */
+export function onPhone(
+  userAgent = globalThis.navigator?.userAgent ?? "",
+): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(userAgent);
+}
+
+const PHONE_STEPS: [RegExp, string | null | ((step: string) => string)][] = [
+  // (keeps the time the phone shows: that's the point of the step)
+  [
+    /^Confira a data e a hora do PC: agora ele diz /,
+    (step) =>
+      `Confira a data e a hora do celular: agora ele diz ${/agora ele diz (.*?)\. Se /.exec(step)?.[1] ?? ""}. Se estiver errada, ligue "Definir horário automaticamente" nas configurações do celular, em Data e hora.`,
+  ],
+  [
+    /^Windows: |Configurações > Hora e idioma/,
+    'Nas configurações do celular, em Data e hora, ligue "Definir horário automaticamente".',
+  ],
+  [
+    /^Troque o DNS do PC/,
+    "Troque entre o Wi-Fi e os dados móveis: se um funcionar, o bloqueio está na outra rede.",
+  ],
+  [
+    /^Antivírus/,
+    'VPN, bloqueador de anúncios ou "DNS privado" ligado (configurações do celular, em Rede e internet): desligue e tente de novo.',
+  ],
+  // said in the step above
+  [/^VPN ou proxy ligado/, null],
+  [
+    /^Feche o Konkordh de vez/,
+    "Feche o Konkordh de vez (tire ele da lista de apps abertos) e abra de novo.",
+  ],
+];
+
+/** the advice, said for a phone */
+export function forPhone(advice: ConnectionAdvice): ConnectionAdvice {
+  const words = (text: string) =>
+    text
+      .replace(/\bseu PC\b/g, "seu celular")
+      .replace(/\bdo PC\b/g, "do celular")
+      .replace(/\bo PC\b/g, "o celular");
+  const steps: string[] = [];
+  for (const step of advice.steps) {
+    const rule = PHONE_STEPS.find(([match]) => match.test(step));
+    const said = !rule
+      ? words(step)
+      : typeof rule[1] === "function"
+        ? rule[1](step)
+        : rule[1];
+    if (said && !steps.includes(said)) steps.push(said);
+  }
+  return { ...advice, title: words(advice.title), steps };
 }

@@ -142,7 +142,7 @@ export function AboutKonkordh(props: { stoatLinks?: StoatLinks }) {
           target="_blank"
           rel="noopener noreferrer"
         >
-          Termos do VIP
+          Termos do Apoiador e da loja
         </a>
         <a
           href={KONKORDH_LINKS.source}

@@ -7,6 +7,18 @@ import type { StreamInfo } from "./state";
  */
 export const STREAM_INFO_IDLE_MS = 15_000;
 
+/**
+ * Konkord: the streamer's graphics card is busy (a heavy game) when a frame
+ * takes this long to encode: more than a frame's time at 30 FPS. In the
+ * reports of 18/12 every stream under 15 FPS took 40+ ms, the good ones under
+ * 20 ms; a still screen or a slow game stays low
+ */
+const BUSY_ENCODE_MS = 33;
+
+/** Konkord: whether the encode time tells of a busy graphics card */
+export const cardBusy = (encodeMs: number | undefined) =>
+  (encodeMs ?? 0) >= BUSY_ENCODE_MS;
+
 /** Konkord: these change for real, sent right away */
 const EXACT: (keyof StreamInfo)[] = [
   "width",
@@ -18,6 +30,7 @@ const EXACT: (keyof StreamInfo)[] = [
   "hardware",
   "server",
   "targetFps",
+  "busy",
 ];
 
 /** Konkord: these drift all the time, sent when they moved more than 10% */

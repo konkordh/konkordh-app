@@ -86,11 +86,13 @@ export function keepReadMarks(client: Client) {
 
   remember();
   client.on("ready", onReady);
+  client.on("unreadsLate", onReady);
   client.on("messageCreate", onMessage);
   client.on("channelAcknowledged", onAck);
   return () => {
     for (const timer of again.values()) clearTimeout(timer);
     client.off("ready", onReady);
+    client.off("unreadsLate", onReady);
     client.off("messageCreate", onMessage);
     client.off("channelAcknowledged", onAck);
   };

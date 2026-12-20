@@ -1,8 +1,10 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
 import { app, shell } from "electron";
+
+import { APPROVED_KEY, entriesOpening, RUN_KEY } from "./startupEntries";
 
 /**
  * Konkord: Windows installer events, in place of electron-squirrel-startup.
@@ -171,6 +173,29 @@ export function alignShortcuts(files: string[], id = APP_ID) {
   return changed;
 }
 
+/**
+ * Konkord:
+ * the "start with Windows" entry was never removed on uninstall. Synchronous:
+ * the app quits right after the uninstall event
+ */
+function removeStartupEntries() {
+  try {
+    const query = spawnSync("reg", ["query", RUN_KEY], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (query.status !== 0) return;
+    for (const name of entriesOpening(String(query.stdout), installRoot())) {
+      for (const key of [RUN_KEY, APPROVED_KEY])
+        spawnSync("reg", ["delete", key, "/v", name, "/f"], {
+          windowsHide: true,
+        });
+    }
+  } catch {
+    // left as it was
+  }
+}
+
 function runUpdateExe(args: string[]) {
   const updateExe = path.join(installRoot(), "Update.exe");
   spawn(updateExe, args, { detached: true })
@@ -212,6 +237,7 @@ export function handleSquirrelEvent() {
       } catch {
         // left as it was
       }
+      removeStartupEntries();
       runUpdateExe([`--removeShortcut=${shortcut}`]);
       return true;
     case "--squirrel-obsolete":

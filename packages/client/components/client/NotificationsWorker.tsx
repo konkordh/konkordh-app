@@ -2,6 +2,7 @@ import { createEffect, onCleanup } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
 import {
+  CallStartedSystemMessage,
   ChannelEditSystemMessage,
   ChannelOwnershipChangeSystemMessage,
   ChannelRenamedSystemMessage,
@@ -12,6 +13,7 @@ import {
   UserSystemMessage,
 } from "@stoat/lib";
 
+import { bringAppToFront } from "@revolt/app/interface/settings/user/vipOrderWatch";
 import {
   androidNotifyOnTap,
   androidNotifyPermission,
@@ -84,18 +86,20 @@ export function NotificationsWorker() {
     switch (message.channel!.type) {
       case "SavedMessages":
         return;
+      // Konkord: said plainly, without the "@" (on the phone it read
+      // "@Robô de teste 2 (#General, Testes Konkord (robôs))")
       case "DirectMessage":
-        title = `@${message.username}`;
+        title = message.username;
         break;
       case "Group":
         if (message.author?.id === "00000000000000000000000000") {
           title = message.channel?.name;
         } else {
-          title = `@${message.username} - ${message.channel?.name}`;
+          title = `${message.username} em ${message.channel?.name}`;
         }
         break;
       case "TextChannel":
-        title = `@${message.username} (#${message.channel?.name}, ${message.channel?.server?.name})`;
+        title = `${message.username} em #${message.channel?.name} · ${message.channel?.server?.name}`;
         break;
     }
 
@@ -188,6 +192,13 @@ export function NotificationsWorker() {
           icon = (message.systemMessage as ChannelOwnershipChangeSystemMessage)
             .from?.avatarURL;
           break;
+        // Konkord: Stoat's "started a call" came with no text, only
+        // the name
+        case "call_started":
+          body = t`Started a call`;
+          icon = (message.systemMessage as CallStartedSystemMessage).by
+            ?.avatarURL;
+          break;
         case "message_pinned":
           body = t`${
             (message.systemMessage as MessagePinnedSystemMessage).by?.username
@@ -262,6 +273,9 @@ export function NotificationsWorker() {
     const path = message.path;
     notification.addEventListener("click", () => {
       window.focus();
+      // Konkord: in the desktop app window.focus() doesn't bring back a
+      // minimized window or one in the tray; its own "come to the front" does
+      bringAppToFront();
       navigate(path);
     });
   }

@@ -24,6 +24,8 @@ export function ProfileBanner(props: {
   onClick?: (e: MouseEvent) => void;
   onClickAvatar?: (e: MouseEvent) => void;
   width?: 2 | 3;
+  /** Konkord: the photo moves in light mode too (the card of the mouse) */
+  playing?: boolean;
 }) {
   const { t } = useLingui();
 
@@ -88,6 +90,7 @@ export function ProfileBanner(props: {
             // Konkord: the decoration around the photo, playing (open profile)
             decoration={cosmeticsOf(props.user.id)?.decoration}
             animateDecoration
+            playing={props.playing}
           />
         </AvatarRing>
         {props.actions}

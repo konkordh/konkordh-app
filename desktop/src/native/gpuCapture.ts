@@ -22,12 +22,24 @@ import {
  */
 const SWITCH = "no-gpu-capture";
 const FILE = "no-gpu-capture";
+/** Written when the second try is given: a file written after it stays */
+const TRIED_FILE = "gpu-capture-second-try";
 /** A death this soon after asking for a screen is blamed on the capture */
 export const CAPTURE_CRASH_MS = 60_000;
 
 let askedAt = -Infinity;
 
 const file = () => join(app.getPath("userData"), FILE);
+const triedFile = () => join(app.getPath("userData"), TRIED_FILE);
+
+/** Whether the second try was given on this computer already */
+function tried() {
+  try {
+    return existsSync(triedFile());
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Once, at the start, before anything asks whether the capture is on: the
@@ -38,8 +50,14 @@ const file = () => join(app.getPath("userData"), FILE);
 export function forgiveOldCaptureFlag() {
   if (process.platform !== "win32") return false;
   try {
-    if (!existsSync(file()) || !isForgiven(readFileSync(file(), "utf8")))
-      return false;
+    if (!existsSync(file())) return false;
+    const text = readFileSync(file(), "utf8");
+    if (!isForgiven(text, Date.now())) return false;
+    // (a file with its reason: its one more try, remembered)
+    if (!/^\S+$/.test(text.trim())) {
+      if (tried()) return false;
+      writeFileSync(triedFile(), new Date().toISOString());
+    }
     rmSync(file());
     return true;
   } catch {
@@ -82,7 +100,7 @@ export function captureJustAsked(now = Date.now()) {
 export function blameCapture(now = Date.now()) {
   if (now - askedAt > CAPTURE_CRASH_MS || !gpuCaptureOn()) return false;
   try {
-    writeFileSync(file(), flagText(now, "died"));
+    writeFileSync(file(), flagText(now, "died", tried()));
   } catch {
     // can't remember it: this start still goes without it (the switch below)
   }
@@ -99,7 +117,7 @@ export function blameCapture(now = Date.now()) {
 export function captureEndedEarly(now = Date.now()) {
   if (!gpuCaptureOn()) return "was-off" as const;
   try {
-    writeFileSync(file(), flagText(now, "ended-early"));
+    writeFileSync(file(), flagText(now, "ended-early", tried()));
   } catch {
     // can't remember it: this start still goes without it (the switch)
   }

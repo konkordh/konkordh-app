@@ -9,7 +9,6 @@ import { VideoTrack } from "solid-livekit-components";
 import { Show } from "solid-js";
 import { Modals } from "../types";
 
-import { openVipScreen } from "@revolt/ui/components/features/voice/callCard/StreamQualityMenu";
 import { StreamQualityChoice } from "./StreamQualityChoice";
 
 export function ScreenShareSettingsModal(
@@ -101,12 +100,6 @@ export function ScreenShareSettingsModal(
               qualities={props.qualities}
               value={group.controls.qualityName.value}
               onChange={(name) => group.controls.qualityName.setValue(name)}
-              onVip={() => {
-                // Konkord: going to buy VIP cancels this stream's start
-                props.onCancel();
-                props.onClose();
-                openVipScreen();
-              }}
             />
           </Show>
           <Show when={props.audio}>

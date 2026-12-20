@@ -224,7 +224,7 @@ Dialog.Scrim = (
   ]);
 
   return (
-    <Scrim {...remote} class="dialog_scrim" inert={!props.show}>
+    <Scrim {...remote} class="dialog_scrim" inert={!props.show} data-tab-scope>
       <ScrimSurface fullscreen={remote.fullscreen} {...local} />
     </Scrim>
   );

@@ -20,6 +20,13 @@
  * first try did arrive answers 404 the second time: the thing is gone, as
  * asked, so that counts as done.
  *
+ * And some requests are never answered (the app took a minute
+ * and a half to open, the member list came without who is offline). Measured
+ * that day: of five sent together one was back in 0.4 s and the others were
+ * still waiting 30 s later, while the same ones sent again came at once. So a
+ * reading that isn't back in a few seconds is sent again beside the first,
+ * and the first answer to come is used.
+ *
  * Waits get up to 0.4 s added at random, so requests refused together don't
  * all come back in the same instant and get refused again.
  */
@@ -33,6 +40,12 @@ const TRIES = 3;
 const NO_ANSWER_WAIT_MS = 10_500;
 const JITTER_MS = 400;
 const REPEATABLE = new Set(["GET", "HEAD", "PUT", "PATCH", "DELETE"]);
+/** A reading not answered this long after it was sent is sent again (ms) */
+export const AGAIN_AFTER_MS = [3_000, 8_000];
+/** None answered by then: a failure, so whoever asked can try again later (ms) */
+export const GIVE_UP_MS = 20_000;
+/** Sent as a POST, but only reads */
+const READING_POST = /\/sync\/settings\/fetch\/?(\?.*)?$/;
 const API_ROOT = /^https:\/\/(api\.stoat\.chat|[^/]+\/stoat\/api)\/?(\?.*)?$/;
 
 /** How long Stoat asked to wait (ms), from its answer's text */
@@ -61,6 +74,73 @@ function urlOf(input: RequestInfo | URL): string {
 }
 
 /**
+ * Send a reading, and again while there is no answer (AGAIN_AFTER_MS): the
+ * first answer wins and the others are cancelled. A failure (or Stoat's own
+ * error) counts only when nothing else is still on its way.
+ */
+function firstAnswer(
+  send: (signal: AbortSignal) => Promise<Response>,
+  signal: AbortSignal | undefined | null,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const sent: AbortController[] = [];
+    let waiting = 0;
+    let over = false;
+    /** Stoat's own error (5xx), given back if no other copy does better */
+    let poor: { response: Response; one: AbortController } | undefined;
+    const finish = (winner?: AbortController) => {
+      over = true;
+      timers.forEach(clearTimeout);
+      for (const one of sent) if (one !== winner) one.abort();
+    };
+    const fail = (error: unknown) => {
+      finish(poor?.one);
+      if (poor) resolve(poor.response);
+      else reject(error);
+    };
+    const go = () => {
+      const one = new AbortController();
+      sent.push(one);
+      waiting++;
+      send(one.signal).then(
+        (response) => {
+          waiting--;
+          if (over) return;
+          if (response.status >= 500 && waiting) {
+            poor = { response, one };
+            return;
+          }
+          finish(one);
+          resolve(response);
+        },
+        (error) => {
+          waiting--;
+          if (over || waiting) return;
+          fail(error);
+        },
+      );
+    };
+    const timers = AGAIN_AFTER_MS.map((ms) => setTimeout(go, ms));
+    // (not a TypeError: that one is waited out and sent again, below)
+    timers.push(
+      setTimeout(
+        () => fail(new DOMException("Stoat didn't answer", "TimeoutError")),
+        GIVE_UP_MS,
+      ),
+    );
+    // (kept after the answer: its body can still be cancelled)
+    const cancel = () => sent.forEach((one) => one.abort(signal?.reason));
+    if (signal?.aborted) {
+      finish();
+      reject(signal.reason);
+      return;
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+    go();
+  });
+}
+
+/**
  * A fetch that waits out Stoat's "too fast" answers
  * @param fetchImpl the fetch underneath
  * @param sleep how to wait (tests)
@@ -85,12 +165,21 @@ export function withStoatPatience(
     ).toUpperCase();
     const signal =
       init?.signal ?? (input instanceof Request ? input.signal : undefined);
+    const reading =
+      method === "GET" ||
+      method === "HEAD" ||
+      (method === "POST" && READING_POST.test(url));
     const jitter = () => Math.round(random() * JITTER_MS);
     let triedAfterNoAnswer = false;
     for (let attempt = 1; ; attempt++) {
       let response: Response;
       try {
-        response = await fetchImpl(fresh(), init);
+        response = reading
+          ? await firstAnswer(
+              (one) => fetchImpl(fresh(), { ...init, signal: one }),
+              signal,
+            )
+          : await fetchImpl(fresh(), init);
       } catch (error) {
         if (
           triedAfterNoAnswer ||

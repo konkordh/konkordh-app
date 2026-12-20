@@ -1,13 +1,10 @@
 import { For, Show } from "solid-js";
 import { styled } from "styled-system/jsx";
 
-import { useVoice } from "@revolt/rtc";
 import { HIGH_FPS, ScreenShareQualityName } from "@revolt/state/stores/Voice";
 import {
   HEIGHT_LABELS,
-  VipMark,
   chip,
-  openVipScreen,
 } from "@revolt/ui/components/features/voice/callCard/StreamQualityMenu";
 
 import type { StreamQualityOption } from "../types";
@@ -20,8 +17,6 @@ export function StreamQualityChoice(props: {
   qualities: StreamQualityOption[];
   value: ScreenShareQualityName;
   onChange: (name: ScreenShareQualityName) => void;
-  /** Konkord: a VIP option clicked without VIP (closes this, opens VIP) */
-  onVip?: () => void;
 }) {
   const grid = () => props.qualities.filter((q) => q.height && q.fps);
   const heights = () =>
@@ -30,14 +25,6 @@ export function StreamQualityChoice(props: {
     [...new Set(grid().map((q) => q.fps!))].sort((a, b) => a - b);
   const selected = () => grid().find((q) => q.name === props.value);
   const text = () => props.qualities.find((q) => q.name === "text");
-
-  // Konkord: 1440p and 60 FPS shown to everyone, with a VIP mark; without
-  // VIP a click opens the VIP screen to buy it
-  const voice = useVoice();
-  const locked = () =>
-    voice.provider() === "konkord" &&
-    !voice.streamFormatOptions().fps.includes(HIGH_FPS);
-  const goVip = () => (props.onVip ? props.onVip() : openVipScreen());
 
   /**
    * The offered option with this resolution / frame rate, keeping the other
@@ -68,11 +55,6 @@ export function StreamQualityChoice(props: {
             </button>
           )}
         </For>
-        <Show when={locked() && !heights().includes(1440)}>
-          <button type="button" class={chip()} onClick={goVip}>
-            {HEIGHT_LABELS[1440]} <VipMark>VIP</VipMark>
-          </button>
-        </Show>
       </Row>
       <Label>Quadros por segundo</Label>
       <Row>
@@ -87,15 +69,7 @@ export function StreamQualityChoice(props: {
             </button>
           )}
         </For>
-        <Show when={locked() && !rates().includes(HIGH_FPS)}>
-          <button type="button" class={chip()} onClick={goVip}>
-            {HIGH_FPS} FPS <VipMark>VIP</VipMark>
-          </button>
-        </Show>
       </Row>
-      <Show when={locked()}>
-        <Hint>1440p e 60 FPS são do VIP: clique neles para ver os planos.</Hint>
-      </Show>
       {/* Konkord */}
       <Show when={selected()?.fps === HIGH_FPS}>
         <Hint data-fps-hint>

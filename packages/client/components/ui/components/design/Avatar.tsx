@@ -1,10 +1,19 @@
-import { JSXElement, Show, createSignal, onCleanup } from "solid-js";
+import {
+  JSXElement,
+  Show,
+  createContext,
+  createSignal,
+  onCleanup,
+  useContext,
+} from "solid-js";
 
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
+import { smallDecoration } from "@revolt/rtc/cosmeticItems";
 import { Initials } from "../utils";
 import { isBroken, markBroken } from "../utils/brokenPictures";
+
 import { stillWhenAsleep } from "../utils/sleep";
 
 import { useState } from "@revolt/state";
@@ -67,12 +76,18 @@ export type Props = {
    * Konkord: profile decoration around the picture (rtc/cosmetics.ts): its
    * first frame, played on hover (styles.css)
    */
-  decoration?: { file: string; still: string; big?: boolean };
+  decoration?: { file: string; still: string; small?: string; big?: boolean };
 
   /**
    * Konkord: always play the decoration (the open profile)
    */
   animateDecoration?: boolean;
+
+  /**
+   * Konkord: in light mode, a moving photo plays as if the pointer were on
+   * it (the card of the mouse: it lets the pointer through)
+   */
+  playing?: boolean;
 
   /**
    * Whether this icon is interactive
@@ -155,12 +170,20 @@ export function sharpSrc(src: string | undefined, size: number | undefined) {
 }
 
 /**
+ * Konkord: pages full of people (Home, friends) keep animated
+ * photos still until the pointer is on them, as the list on the left does;
+ * the call and the member list go on playing theirs
+ */
+export const PhotosOnHover = createContext(false);
+
+/**
  * Generic Avatar component
  *
  * Partially inspired by Adw.Avatar API, we allow users to specify a fallback component (usually just text) to display in case the URL is invalid.
  */
 export function Avatar(props: Props) {
   const state = useState();
+  const onlyHovered = useContext(PhotosOnHover);
   // Konkord: light mode: an animated photo moves only with the pointer on
   // it, or on the row / tile / card it sits in
   const [hovered, setHovered] = createSignal(false);
@@ -168,10 +191,12 @@ export function Avatar(props: Props) {
     queueMicrotask(() => {
       const host =
         el.closest<HTMLElement>(
-          "[data-cosmetic-host], .vc_tile, a, button, [role=button]",
+          "[data-cosmetic-host], [data-cosmetic-card], .vc_tile, a, button, [role=button], [role=listitem]",
         ) ?? el;
       const on = () => setHovered(true);
       const off = () => setHovered(false);
+      // (drawn again under a pointer already there: no enter comes)
+      if (host.matches(":hover")) on();
       host.addEventListener("pointerenter", on);
       host.addEventListener("pointerleave", off);
       onCleanup(() => {
@@ -183,7 +208,11 @@ export function Avatar(props: Props) {
   // Konkord: the address really asked for: a still frame while animations
   // rest (idle or hidden app), else the sharp version where shown big
   const shown = () => {
-    const still = stillWhenAsleep(props.src, hovered());
+    const still = stillWhenAsleep(
+      props.src,
+      hovered() || !!props.playing,
+      onlyHovered,
+    );
     const wanted =
       still !== props.src ? still : sharpSrc(props.src, props.size);
     // Konkord: an original (animated GIF, or the sharp one) that failed gives
@@ -276,6 +305,10 @@ export function Avatar(props: Props) {
       <Show when={props.decoration}>
         {(decoration) => {
           const side = () => (decoration().big ? 48 : 38.4);
+          // Konkord: the 120 px copy where it is enough (a list's
+          // photo of 32-40 px draws it 40-60 px; the picture is 240)
+          const moving = () =>
+            smallDecoration(decoration(), props.size) ?? decoration().file;
           const at = () => (decoration().big ? -8 : -3.2);
           return (
             <g
@@ -292,7 +325,7 @@ export function Avatar(props: Props) {
               />
               <image
                 data-cosmetic-anim
-                href={decoration().file}
+                href={moving()}
                 x={at()}
                 y={at()}
                 width={side()}

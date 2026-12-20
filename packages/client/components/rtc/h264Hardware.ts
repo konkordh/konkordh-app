@@ -16,6 +16,8 @@ type H264Support = {
 
 let support: H264Support | undefined;
 let installed = false;
+/** This browser lists H.264 and can't decode it (see refuseH264) */
+let refusesH264 = false;
 
 /** Konkord: connections whose offers keep every H.264 profile */
 const keepAll = new WeakSet<RTCPeerConnection>();
@@ -111,6 +113,97 @@ export function stripBaselineH264(sdp: string) {
 }
 
 /**
+ * Konkord: whether this browser said it can't decode H.264
+ */
+export function lacksH264Decoder() {
+  return refusesH264;
+}
+
+/**
+ * Konkord: Firefox 157 lists H.264 among what it receives even without a
+ * decoder for it (Linux without ffmpeg or OpenH264): streams arrived
+ * whole and showed nothing, directly and through the server. Leaving H.264
+ * out of what we ask to receive, the streamer sends VP8 (its own copy, or
+ * LiveKit's backup codec).
+ */
+export function refuseH264(connection: {
+  prototype: Pick<
+    RTCPeerConnection,
+    "createOffer" | "createAnswer" | "getTransceivers"
+  >;
+}) {
+  const codecs = RTCRtpReceiver.getCapabilities("video")?.codecs.filter(
+    (codec) => codec.mimeType.toLowerCase() !== "video/h264",
+  );
+  if (!codecs?.length) return;
+  refusesH264 = true;
+
+  for (const name of ["createOffer", "createAnswer"] as const) {
+    const original = connection.prototype[name] as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
+    connection.prototype[name] = function (
+      this: RTCPeerConnection,
+      ...args: unknown[]
+    ) {
+      for (const transceiver of this.getTransceivers()) {
+        if (
+          transceiver.receiver.track.kind !== "video" ||
+          transceiver.direction !== "recvonly"
+        )
+          continue;
+        try {
+          transceiver.setCodecPreferences(codecs);
+        } catch {
+          // refused: the browser's own list, the connection goes on
+        }
+      }
+      return original.apply(this, args);
+    } as never;
+  }
+}
+
+/**
+ * Konkord: Firefox's answer keeps the settings (a=fmtp, a=rtcp-fb) of the
+ * formats refuseH264 took out, and Chrome on Linux refused the whole answer
+ * ("Failed to parse codecs correctly"): only those of the formats that
+ * are there go to the streamer
+ */
+export function withoutLeftovers(sdp: string) {
+  return sdp
+    .split(/(?=^m=)/m)
+    .map((section) => {
+      const formats = section
+        .match(/^m=\S+ \S+ \S+ (.*)/)?.[1]
+        .trim()
+        .split(" ");
+      return formats
+        ? section.replace(
+            /^a=(?:fmtp|rtcp-fb):(\d+) .*\r?\n/gm,
+            (line, format) => (formats.includes(format) ? line : ""),
+          )
+        : section;
+    })
+    .join("");
+}
+
+/** Firefox only: the others list what they decode */
+export async function checkDecoder() {
+  if (prefersH264Encoding()) return;
+  const info = await navigator.mediaCapabilities.decodingInfo({
+    type: "webrtc",
+    video: {
+      contentType: "video/H264",
+      width: 1280,
+      height: 720,
+      bitrate: 4_500_000,
+      framerate: 30,
+    },
+  });
+  if (!info.supported) refuseH264(RTCPeerConnection);
+}
+
+/**
  * Konkord: check the encoders once and, when it helps, adjust our offers.
  * LiveKit sends the same offer object it sets locally, so changing it here
  * keeps both sides in agreement.
@@ -119,6 +212,8 @@ export function installH264Hardware() {
   if (installed || typeof RTCPeerConnection === "undefined") return;
   installed = true;
   void detect().then((result) => (support = result));
+  // (no answer: H.264 stays, as the browser lists it)
+  void checkDecoder().catch(() => {});
 
   const original = RTCPeerConnection.prototype.setLocalDescription as (
     description?: RTCLocalSessionDescriptionInit,

@@ -5,6 +5,7 @@ import { ulid } from "ulid";
 
 import { markSentRead } from "@revolt/client/readMarks";
 import { insecureUniqueId } from "@revolt/common";
+import { splitMessage } from "@revolt/common/lib/splitMessage";
 import { useInstance } from "@revolt/instance";
 
 import { AbstractStore } from ".";
@@ -27,6 +28,9 @@ export interface DraftData {
    */
   files?: string[];
 }
+
+/** Konkord: between the parts of a long message (splitMessage.ts) */
+const PART_GAP_MS = 600;
 
 export type UnsentMessage = {
   /**
@@ -304,14 +308,51 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
    * @param channel Channel
    * @param existingDraft The existing draft to send
    */
-  async sendDraft(client: Client, channel: Channel, existingDraft?: DraftData) {
+  async sendDraft(
+    client: Client,
+    channel: Channel,
+    existingDraft?: DraftData,
+  ): Promise<boolean> {
     const draft = existingDraft ?? this.popDraft(channel.id);
 
     // Check if this is something we can even send
-    if (!draft.content && !draft.files?.length) return;
+    if (!draft.content && !draft.files?.length) return false;
 
     //Don't send empty replies
     if (draft.replies?.length === 0) delete draft.replies;
+
+    // Konkord: longer than Stoat takes: several messages, in order (the
+    // reply and the files go with the first), a moment apart (Stoat limits
+    // messages per channel); one that fails stops, and it and the rest stay
+    // in the list as "failed", to send again: nothing is lost
+    const parts = splitMessage(
+      draft.content ?? "",
+      this.instance.limits().message_length,
+    );
+    if (parts.length > 1) {
+      for (const [i, content] of parts.entries()) {
+        if (i) await new Promise((done) => setTimeout(done, PART_GAP_MS));
+        const ok = await this.sendDraft(
+          client,
+          channel,
+          i === 0 ? { ...draft, content } : { content },
+        );
+        if (!ok) {
+          this.set("outbox", channel.id, [
+            ...this.getPendingMessages(channel.id),
+            ...parts.slice(i + 1).map(
+              (rest): UnsentMessage => ({
+                content: rest,
+                idempotencyKey: ulid(),
+                status: "failed",
+              }),
+            ),
+          ]);
+          return false;
+        }
+      }
+      return true;
+    }
 
     // Add message to the outbox
     const idempotencyKey = ulid();
@@ -404,7 +445,7 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
         // uploads them again)
         if (!success) {
           markFailed();
-          return;
+          return false;
         }
 
         attachments.push(response.id);
@@ -436,8 +477,10 @@ export class Draft extends AbstractStore<"draft", TypeDraft> {
           (entry) => entry.idempotencyKey !== idempotencyKey,
         ),
       );
+      return true;
     } catch {
       markFailed();
+      return false;
     }
   }
 

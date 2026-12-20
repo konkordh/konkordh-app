@@ -132,30 +132,9 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
   // mode holds fewer viewers
   const economy = () => state.voice.streamEconomy && isEconomyStream(current());
 
-  // Konkord: 1440p and 60 FPS shown to everyone, with a VIP mark; without
-  // VIP a click leads to the VIP screen to buy it
-  const locked = () =>
-    voice.provider() === "konkord" &&
-    !voice.streamFormatOptions().fps.includes(HIGH_FPS);
   const heights = (): StreamFormat["height"][] =>
-    locked()
-      ? [...voice.streamFormatOptions().heights, 1440]
-      : voice.streamFormatOptions().heights;
-  const fpsList = (): StreamFormat["fps"][] =>
-    locked()
-      ? [...voice.streamFormatOptions().fps, HIGH_FPS]
-      : voice.streamFormatOptions().fps;
-  function goVip() {
-    props.onClose();
-    openVipScreen();
-  }
-  const vipTip = {
-    tooltip: {
-      placement: "top" as const,
-      content:
-        "Do VIP: clique para ver os planos. Quem assiste não precisa ter.",
-    },
-  };
+    voice.streamFormatOptions().heights;
+  const fpsList = (): StreamFormat["fps"][] => voice.streamFormatOptions().fps;
 
   function pick(change: Partial<StreamFormat>) {
     const options = voice.streamFormatOptions();
@@ -360,62 +339,32 @@ export function StreamQualityOptions(props: { onClose: () => void }) {
       <Label>Resolução</Label>
       <Row>
         <For each={heights()}>
-          {(height) =>
-            locked() && height === 1440 ? (
-              <button
-                type="button"
-                class={chip()}
-                onClick={goVip}
-                use:floating={vipTip}
-              >
-                {HEIGHT_LABELS[height]} <VipMark>VIP</VipMark>
-              </button>
-            ) : (
-              <button
-                type="button"
-                class={chip({ active: current()?.height === height })}
-                onClick={() => pick({ height })}
-              >
-                {HEIGHT_LABELS[height]}
-              </button>
-            )
-          }
+          {(height) => (
+            <button
+              type="button"
+              class={chip({ active: current()?.height === height })}
+              onClick={() => pick({ height })}
+            >
+              {HEIGHT_LABELS[height]}
+            </button>
+          )}
         </For>
       </Row>
 
       <Label>Quadros por segundo</Label>
       <Row>
         <For each={fpsList()}>
-          {(fps) =>
-            locked() && fps === HIGH_FPS ? (
-              <button
-                type="button"
-                class={chip()}
-                onClick={goVip}
-                use:floating={vipTip}
-              >
-                {fps} FPS <VipMark>VIP</VipMark>
-              </button>
-            ) : (
-              <button
-                type="button"
-                class={chip({ active: current()?.fps === fps })}
-                onClick={() => pick({ fps })}
-              >
-                {fps} FPS
-              </button>
-            )
-          }
+          {(fps) => (
+            <button
+              type="button"
+              class={chip({ active: current()?.fps === fps })}
+              onClick={() => pick({ fps })}
+            >
+              {fps} FPS
+            </button>
+          )}
         </For>
       </Row>
-
-      {/* Konkord: what VIP adds (only the streamer needs it) */}
-      <Show when={locked()}>
-        <Hint>
-          1440p e 60 FPS são do VIP (clique neles para ver os planos). Quem
-          assiste não precisa ter.
-        </Hint>
-      </Show>
 
       {/* Konkord: the browser copies every frame to memory, the desktop app
           captures on the graphics card */}
@@ -461,7 +410,7 @@ export const Menu = styled("div", {
     alignSelf: "end",
     justifySelf: "end",
     zIndex: 2,
-    margin: "0 var(--gap-md) 44px 0",
+    margin: "0 var(--gap-md) calc(44px + var(--konkord-over-controls, 0px)) 0",
     padding: "var(--gap-md)",
     borderRadius: "var(--borderRadius-md)",
     background: "var(--md-sys-color-surface-container-highest)",
@@ -508,28 +457,6 @@ export const Hint = styled("div", {
   base: {
     fontSize: "12px",
     color: "var(--md-sys-color-on-surface-variant)",
-  },
-});
-
-/**
- * Konkord: opens Settings → VIP (ModalRenderer listens: importing the
- * modals here would load every one of them into the call's menu)
- */
-export function openVipScreen() {
-  window.dispatchEvent(new Event("konkord-open-vip"));
-}
-
-/** Konkord: the small mark on what VIP adds (1440p, 60 FPS) */
-export const VipMark = styled("span", {
-  base: {
-    padding: "0 5px",
-    borderRadius: "var(--borderRadius-full)",
-    fontSize: "9px",
-    fontWeight: 700,
-    letterSpacing: ".04em",
-    lineHeight: "15px",
-    color: "#2a1a00",
-    background: "linear-gradient(90deg, #ffd56a, #ffb02e)",
   },
 });
 

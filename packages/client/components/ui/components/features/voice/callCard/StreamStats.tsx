@@ -14,6 +14,8 @@ import {
   senderEncoder,
 } from "@revolt/rtc/directStream";
 import type { StreamInfo } from "@revolt/rtc/state";
+import { BACKUP_FPS } from "@revolt/rtc/stoatBackup";
+import { cardBusy } from "@revolt/rtc/streamInfo";
 import { useState } from "@revolt/state";
 
 /**
@@ -130,12 +132,14 @@ export function viewerLevel(
   info: StreamInfo | undefined,
 ): { level: Level; source: boolean } {
   const still = info?.captureFps !== undefined && info.captureFps < STILL_FPS;
-  const low = sourceLow(info);
+  // (a busy graphics card loses frames the screen did make: that counts)
+  const low = sourceLow(info) && !info?.busy;
   const expected = still ? undefined : low ? info!.captureFps : info?.targetFps;
   const delivery = level(received.fps, expected, received.loss);
-  return low && delivery === "good"
-    ? { level: "fair", source: true }
-    : { level: delivery, source: false };
+  // Konkord: a screen that changes little or a game under
+  // the chosen rate makes fewer frames on its own: all of them arriving is
+  // a good picture, not a warning
+  return { level: delivery, source: low && delivery === "good" };
 }
 
 export type Received = {
@@ -162,6 +166,8 @@ export function cause(
   const low = (fps: number | undefined) =>
     target !== undefined && fps !== undefined && fps < target * 0.8;
 
+  if (info?.busy && low(info.captureFps))
+    return `A placa de vídeo de quem transmite está ocupada (um jogo pesado?): saem só ${info.captureFps} FPS`;
   if (info && low(info.captureFps))
     return `A tela de quem transmite gera só ${info.captureFps} FPS. Normal em navegador ou vídeo (a imagem muda menos vezes); num jogo, o PC dele não está dando conta da captura`;
   if (info?.limit === "cpu")
@@ -184,6 +190,40 @@ export function cause(
     return "O servidor está mandando uma versão menor para a sua conexão";
 }
 
+/** Heights a direct viewer's size is rounded up to (directStream.ts) */
+const SHOWN_STEPS = [360, 540, 720, 1080, 1440];
+
+/**
+ * Konkord (a 4K screen streamed at 1440p came at 1080 to him,
+ * with no word why): a stream coming straight from the streamer smaller than
+ * the screen they take it from, and why
+ * @param capture the streamer's capture, "2560x1440@60"
+ * @param asked what we asked for: the size we show it at (device pixels)
+ *   and our decoder's cap
+ * @param sent the biggest picture the streamer sends (StreamInfo.height)
+ */
+export function directSmallerCause(
+  received: number,
+  capture: string | undefined,
+  asked: { shown?: number; cap?: number } | undefined,
+  sent?: number,
+) {
+  const from = Number(capture?.match(/x(\d+)@/)?.[1] ?? 0);
+  // (encodes round to even pixels)
+  if (!received || !from || received >= from - 8) return;
+  if (asked?.cap && Math.abs(received - asked.cap) <= 8)
+    return `Chegando em ${received}p: seu PC não deu conta de mostrar a imagem maior (um jogo ou outro programa usando a placa?). Ele tenta de novo sozinho em alguns minutos`;
+  const shown = asked?.shown
+    ? (SHOWN_STEPS.find((step) => step >= asked.shown!) ?? Infinity)
+    : Infinity;
+  if (shown <= received + 8)
+    return `Chegando em ${received}p porque a live aparece menor na sua tela. Em tela cheia ela vem em ${from}p`;
+  // (others get it bigger: only this link carries less, or our download)
+  if (sent && sent >= from - 8)
+    return `Chegando em ${received}p de ${from}p só para você: a ligação entre vocês (ou a sua internet) não carrega a imagem maior agora`;
+  return `Chegando em ${received}p de ${from}p: a internet de envio de quem transmite não dá conta de mandar ${from}p para todos (o app baixa sozinho para caber)`;
+}
+
 /**
  * Konkord: how our own stream is doing, from what the capture delivers
  * against the chosen frame rate and why the encoder holds back (if it does)
@@ -193,6 +233,7 @@ export function ownStatus(
   capture: number | undefined,
   limit: string,
   watched = true,
+  busy = false,
 ): { still: boolean; problem?: string; level: Level } {
   const still = capture !== undefined && capture < STILL_FPS;
   // Konkord: with nobody watching nothing is sent on purpose,
@@ -200,9 +241,12 @@ export function ownStatus(
   // problem of anyone's. A window or browser capture often gives ~45 of 60:
   // only well under that is worth a word
   if (!watched) return { still, level: "good" };
+  // (a screen that changes little or a game under the chosen
+  // rate captures fewer frames on its own; that alone isn't a problem. With
+  // the graphics card busy it is)
   const problem =
-    target && capture !== undefined && !still && capture < target * 0.7
-      ? `A captura entrega só ${capture} de ${target} FPS. Normal em navegador ou vídeo (a imagem muda menos vezes); num jogo, seu PC não está dando conta: baixe a resolução ou o FPS`
+    busy && !still && capture !== undefined && capture < target * 0.7
+      ? `Sua placa de vídeo está ocupada (um jogo pesado?): a live sai com ${capture} de ${target} FPS. Limitar o FPS do jogo resolve`
       : limit === "cpu"
         ? "Seu PC não está dando conta de codificar (baixe a resolução ou o FPS)"
         : limit === "bandwidth"
@@ -211,11 +255,7 @@ export function ownStatus(
   return {
     still,
     problem,
-    level: problem
-      ? limit === "cpu" || limit === "bandwidth"
-        ? "bad"
-        : "fair"
-      : "good",
+    level: problem ? "bad" : "good",
   };
 }
 
@@ -291,13 +331,22 @@ export function StreamStats(props: { track?: Track; identity: string }) {
           ? direct.reason
           : "none";
     const captureRounded =
-      capture === undefined ? undefined : Math.round(capture);
+      capture === undefined
+        ? undefined
+        : // (what goes out was captured, whatever the page's own track says)
+          Math.round(Math.max(capture, sentFps));
 
     const {
       still,
       problem,
       level: ownLevel,
-    } = ownStatus(target, captureRounded, worstLimit, watched);
+    } = ownStatus(
+      target,
+      captureRounded,
+      worstLimit,
+      watched,
+      copies.some((copy) => cardBusy(copy.encodeMs)),
+    );
 
     setSummary({
       level: ownLevel,
@@ -305,9 +354,7 @@ export function StreamStats(props: { track?: Track; identity: string }) {
         ? "Transmissão pronta"
         : ownLevel === "good"
           ? "Transmissão boa"
-          : ownLevel === "bad"
-            ? "Transmissão com problema"
-            : "Poucos FPS na captura",
+          : "Transmissão com problema",
       short:
         (still ? "Tela parada" : `${captureRounded ?? "?"}/${target} FPS`) +
         (direct?.viewers ? ` · ${direct.viewers} direto` : ""),
@@ -408,8 +455,11 @@ export function StreamStats(props: { track?: Track; identity: string }) {
 
     if (track instanceof LocalVideoTrack) return sampleOwn(track);
 
-    // Konkord: a stream coming straight from the streamer has its own receiver
-    const receiver = voice.directReceiver(props.identity);
+    // Konkord: a stream coming straight from the streamer has its own
+    // receiver; so has its copy through Stoat's server (stoatBackup.ts)
+    const direct = voice.directReceiver(props.identity);
+    const stoat = direct ? undefined : voice.stoatReceiver(props.identity);
+    const receiver = direct ?? stoat;
     if (!receiver && !(track instanceof RemoteVideoTrack)) return;
 
     const stats = receiver
@@ -446,26 +496,51 @@ export function StreamStats(props: { track?: Track; identity: string }) {
         ),
       };
 
-      const info = voice.streamInfo(props.identity);
+      const sent = voice.streamInfo(props.identity);
+      // (the copy through Stoat: at most 30 FPS, its own size; the
+      // streamer's own numbers on rate and size are of the main stream)
+      const info =
+        stoat && sent
+          ? {
+              ...sent,
+              fps: 0,
+              height: 0,
+              targetFps: Math.min(sent.targetFps ?? BACKUP_FPS, BACKUP_FPS),
+            }
+          : sent;
       const target = info?.targetFps;
       // a still screen sends few frames on purpose, that's not stuttering
       const smooth = viewerLevel(received, info);
       setSummary({
         level: smooth.level,
-        headline: smooth.source
-          ? "Poucos FPS na origem"
-          : LEVEL_TEXT[smooth.level],
+        headline: LEVEL_TEXT[smooth.level],
+        // (a source making fewer frames: no "of 60" to read as a fault)
         short:
-          `${received.fps}${target ? `/${target}` : ""} FPS · ` +
-          (receiver ? "direto" : "servidor"),
+          `${received.fps}${target && !smooth.source ? `/${target}` : ""} FPS · ` +
+          (direct ? "direto" : stoat ? "Stoat" : "servidor"),
         lines: [
           `${resolution(received.height)} · ${received.fps}` +
-            (target ? ` de ${target} FPS` : " FPS"),
-          receiver
+            (smooth.source
+              ? " FPS (tudo o que a tela gera)"
+              : target
+                ? ` de ${target} FPS`
+                : " FPS"),
+          direct
             ? `Direto do PC de ${nameOf(props.identity)}`
-            : "Pelo servidor",
+            : stoat
+              ? "Pelo servidor do Stoat (a ligação direta não deu)"
+              : "Pelo servidor",
         ],
-        cause: cause(info, received, !!receiver),
+        cause:
+          (smooth.source ? undefined : cause(info, received, !!receiver)) ??
+          (direct
+            ? directSmallerCause(
+                received.height,
+                info?.capture,
+                voice.directAsked(props.identity),
+                info?.height,
+              )
+            : undefined),
       });
 
       setDetails(

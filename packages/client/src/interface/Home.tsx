@@ -2,15 +2,25 @@ import { type JSX, For, Show, createSignal } from "solid-js";
 import { Dynamic } from "solid-js/web";
 
 import { Trans } from "@lingui/solid/macro";
-import { PublicChannelInvite } from "@stoat/lib";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
+import {
+  KONKORDH_GROUP,
+  useOpenKonkordhChannel,
+} from "@revolt/app/interface/settings/user/konkordhGroup";
 import { IS_DEV, useClient } from "@revolt/client";
 import { useModals } from "@revolt/modal";
 import { useNavigate } from "@revolt/routing";
 import type { HomeBlock } from "@revolt/state/stores/homeLayout";
-import { Button, CategoryButton, Header, Symbol, main } from "@revolt/ui";
+import {
+  Button,
+  CategoryButton,
+  Header,
+  PhotosOnHover,
+  Symbol,
+  main,
+} from "@revolt/ui";
 
 import { HeaderIcon } from "./common/CommonHeader";
 import { ActiveNow, GamesBlock, OnlineBlock } from "./home/Activity";
@@ -95,9 +105,21 @@ const Shortcuts = styled("div", {
 function ShortcutsBlock() {
   const { openModal } = useModals();
   const client = useClient();
+  const openKonkordh = useOpenKonkordhChannel();
 
   return (
     <Shortcuts data-home-block="shortcuts">
+      {/* Konkord: someone who isn't
+          in the Konkordh group (came by the Android app, or from Stoat)
+          gets there in one click: its invite, then #boas-vindas */}
+      <Show when={!client()?.servers.get(KONKORDH_GROUP.server)}>
+        <CategoryButton
+          onClick={() => openKonkordh(KONKORDH_GROUP.welcome)}
+          icon={<Symbol fill>waving_hand</Symbol>}
+        >
+          <span data-join-konkordh>Entrar no grupo Konkordh</span>
+        </CategoryButton>
+      </Show>
       <CategoryButton
         onClick={() =>
           openModal({
@@ -172,28 +194,32 @@ export function HomePage() {
       {/* Konkord: ourselves, our week, friends' activity and a few shortcuts
           instead of the Stoat links (Lounge, donations and Discover stay in
           their places) */}
-      <div class={layoutStyle()}>
-        <div class={feed}>
-          <Greeting
-            editing={editing()}
-            onEdit={() => setEditing((now) => !now)}
-          />
-          <Show when={editing()}>
-            <Customise onClose={() => setEditing(false)} />
-          </Show>
-          <For each={shown()}>{(id) => <Dynamic component={BLOCKS[id]} />}</For>
-          <Show when={IS_DEV}>
-            <Button onPress={() => navigate("/dev")}>
-              <Trans>Open development page</Trans>
-            </Button>
+      <PhotosOnHover.Provider value={true}>
+        <div class={layoutStyle()}>
+          <div class={feed}>
+            <Greeting
+              editing={editing()}
+              onEdit={() => setEditing((now) => !now)}
+            />
+            <Show when={editing()}>
+              <Customise onClose={() => setEditing(false)} />
+            </Show>
+            <For each={shown()}>
+              {(id) => <Dynamic component={BLOCKS[id]} />}
+            </For>
+            <Show when={IS_DEV}>
+              <Button onPress={() => navigate("/dev")}>
+                <Trans>Open development page</Trans>
+              </Button>
+            </Show>
+          </div>
+          <Show when={!layout().hidden.includes("activeNow")}>
+            <aside class={side}>
+              <ActiveNow />
+            </aside>
           </Show>
         </div>
-        <Show when={!layout().hidden.includes("activeNow")}>
-          <aside class={side}>
-            <ActiveNow />
-          </aside>
-        </Show>
-      </div>
+      </PhotosOnHover.Provider>
     </Base>
   );
 }

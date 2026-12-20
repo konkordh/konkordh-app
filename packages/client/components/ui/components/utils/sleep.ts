@@ -1,11 +1,14 @@
-import { createSignal } from "solid-js";
+import { createEffect, createSignal, on } from "solid-js";
 
 /**
  * Konkord: animations rest while nobody is looking. After a few minutes
- * without mouse, keyboard, scroll or touch, or a moment after the app is
- * hidden (minimized, another tab), looping videos (GIF memes) pause,
- * animated pictures show a still frame and marked GIFs freeze. Any input or
- * showing the app again brings everything back at once.
+ * without mouse, keyboard, scroll or touch, a moment after the app is
+ * hidden (minimized, another tab), or a few seconds after another program
+ * took the focus (a game on the other screen, the app still in
+ * sight and every plate and decoration moving), looping videos (GIF memes)
+ * pause, animated pictures and the customizations show a still frame and
+ * marked GIFs freeze. Any input or coming back to the app brings everything
+ * back at once.
  *
  * Calls are not touched here: a stream or camera the user watches keeps
  * playing while they sit still (hidden video pauses in the voice state).
@@ -15,6 +18,8 @@ import { createSignal } from "solid-js";
 const IDLE_MS = 3 * 60_000;
 /** hidden for this long → rest (a quick alt-tab doesn't count) */
 const HIDDEN_MS = 2000;
+/** another program has the focus for this long → rest */
+const BLUR_MS = 10_000;
 /** how often the idle time is checked */
 const CHECK_MS = 10_000;
 
@@ -36,13 +41,16 @@ export { light, setLight };
 export { asleep };
 
 let lastInput = Date.now();
-let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+let restTimer: ReturnType<typeof setTimeout> | undefined;
 const pausedVideos = new Set<HTMLVideoElement>();
 const stills = new Map<HTMLImageElement, HTMLCanvasElement>();
 
 function rest() {
   if (asleep()) return;
   setAsleep(true);
+  // plates, decorations, profile effects and frames: their still frame
+  // (ui/styles.css)
+  document.documentElement.toggleAttribute("data-konkord-rest", true);
   still();
 }
 
@@ -106,6 +114,7 @@ function still() {
 function wake() {
   if (!asleep()) return;
   setAsleep(false);
+  document.documentElement.removeAttribute("data-konkord-rest");
 
   for (const video of pausedVideos)
     if (video.isConnected) void video.play().catch(() => {});
@@ -118,15 +127,31 @@ function wake() {
   stills.clear();
 }
 
+/** rests a while after the focus went to another program, if not back */
+function restUnfocused() {
+  clearTimeout(restTimer);
+  restTimer = setTimeout(() => {
+    if (!document.hasFocus()) rest();
+  }, BLUR_MS);
+}
+
 function onInput() {
   lastInput = Date.now();
-  if (!document.hidden) wake();
+  if (document.hidden) return;
+  wake();
+  // (the pointer passing over the app while another program has the focus)
+  if (!document.hasFocus()) restUnfocused();
 }
 
 function onVisibility() {
-  clearTimeout(hiddenTimer);
-  if (document.hidden) hiddenTimer = setTimeout(rest, HIDDEN_MS);
+  clearTimeout(restTimer);
+  if (document.hidden) restTimer = setTimeout(rest, HIDDEN_MS);
   else onInput();
+}
+
+function onFocus() {
+  clearTimeout(restTimer);
+  onInput();
 }
 
 if (typeof document !== "undefined") {
@@ -139,6 +164,8 @@ if (typeof document !== "undefined") {
   ])
     window.addEventListener(event, onInput, { passive: true, capture: true });
   document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("blur", restUnfocused);
+  window.addEventListener("focus", onFocus);
   setInterval(() => {
     if (asleep()) still();
     else if (Date.now() - lastInput > IDLE_MS) rest();
@@ -150,12 +177,81 @@ if (typeof document !== "undefined") {
  * animations rest (Stoat serves the moving GIF at ".../original" and a still
  * preview of avatars and icons without it)
  * @param url Picture address
+ * @param hovered The pointer is on it
+ * @param onlyHovered It moves only then, not just in light mode
  * @returns Address to show now
  */
-export function stillWhenAsleep(url: string | undefined, hovered = false) {
+export function stillWhenAsleep(
+  url: string | undefined,
+  hovered = false,
+  onlyHovered = false,
+) {
   return url &&
-    (asleep() || (light() && !hovered)) &&
+    (asleep() || ((light() || onlyHovered) && !hovered)) &&
     /\/(avatars|icons)\/[^/]+\/original$/.test(url)
     ? url.slice(0, -"/original".length)
     : url;
+}
+
+/** the first frame of animated pictures without a still preview, by address */
+const firstFrames = new Map<string, Promise<string>>();
+
+async function takeFirstFrame(url: string) {
+  const answer = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!answer.ok) throw new Error(`picture: ${answer.status}`);
+  const bitmap = await createImageBitmap(await answer.blob());
+  const canvas = document.createElement("canvas");
+  canvas.width = bitmap.width;
+  canvas.height = bitmap.height;
+  canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/webp", 0.9),
+  );
+  if (!blob) throw new Error("picture: no still copy");
+  return URL.createObjectURL(blob);
+}
+
+/**
+ * Konkord: a server's banner, drawn as a background: its first frame while
+ * animations rest, and in light mode until the pointer is on it. Stoat has
+ * no still preview of an animated banner, and the GIF at the top of the
+ * channel list redrew the window 20 times a second, for good
+ * @param url Picture address
+ * @param hovered Whether the pointer is on it
+ * @returns Address to show now (the moving one until the still one is made)
+ */
+export function createStillBanner(
+  url: () => string | undefined,
+  hovered: () => boolean,
+) {
+  const [still, setStill] = createSignal<{ of: string; shown: string }>();
+  const wanted = () => {
+    const address = url();
+    return address?.endsWith("/original") &&
+      (asleep() || (light() && !hovered()))
+      ? address
+      : undefined;
+  };
+  createEffect(
+    on(wanted, (address) => {
+      if (!address || still()?.of === address) return;
+      let frame = firstFrames.get(address);
+      if (!frame) {
+        frame = takeFirstFrame(address);
+        firstFrames.set(address, frame);
+        // (offline: asked again the next time)
+        frame.catch(() => firstFrames.delete(address));
+      }
+      frame.then(
+        (shown) => setStill({ of: address, shown }),
+        () => {},
+      );
+    }),
+  );
+  return () => {
+    const address = wanted();
+    const made = still();
+    return address && made?.of === address ? made.shown : url();
+  };
 }

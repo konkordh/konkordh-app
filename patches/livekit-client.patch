@@ -1,5 +1,5 @@
 diff --git a/dist/livekit-client.esm.mjs b/dist/livekit-client.esm.mjs
-index 6cae7d0..7c898ec 100644
+index 0bdf98540d93d7deb581737dca7afb299308d307..d1615845e1019b4f8c8e8b2c32acd6f9370ec122 100644
 --- a/dist/livekit-client.esm.mjs
 +++ b/dist/livekit-client.esm.mjs
 @@ -23785,6 +23785,31 @@ class LocalVideoTrack extends LocalTrack {
@@ -34,8 +34,50 @@ index 6cae7d0..7c898ec 100644
    restartTrack(options) {
      return __awaiter(this, void 0, void 0, function* () {
        var _a, e_3, _b, _c;
+@@ -24522,7 +24547,13 @@ class RTCEngine extends eventsExports.EventEmitter {
+         // since the current engine may have inherited a regional url
+         this.emit(EngineEvent.TokenRefreshed, this.token);
+       }
+-      this.reconnectTimeout = CriticalTimers.setTimeout(() => this.attemptReconnect(disconnectReason).finally(() => this.reconnectTimeout = undefined), delay);
++      // Konkord: a failed attempt schedules the next one before this runs: only
++      // its own timer is forgotten, or the next could no longer be cancelled and
++      // took down the connection that came back another way
++      const timer = CriticalTimers.setTimeout(() => this.attemptReconnect(disconnectReason).finally(() => {
++        if (this.reconnectTimeout === timer) this.reconnectTimeout = undefined;
++      }), delay);
++      this.reconnectTimeout = timer;
+     };
+     this.waitForRestarted = () => {
+       return new Promise((resolve, reject) => {
+@@ -25754,6 +25785,7 @@ class RTCEngine extends eventsExports.EventEmitter {
+           this.createDataChannels();
+         }
+         const abortController = new AbortController();
++        const negotiated = this.pcManager;
+         const handleClosed = () => {
+           abortController.abort();
+           this.log.debug('engine disconnected while negotiation was ongoing');
+@@ -25771,7 +25803,9 @@ class RTCEngine extends eventsExports.EventEmitter {
+           yield this.pcManager.negotiate(abortController);
+           resolve();
+         } catch (e) {
+-          if (abortController.signal.aborted) {
++          // Konkord: or it was for a connection already replaced by a new one: its
++          // time running out (15 s) took the new one down
++          if (abortController.signal.aborted || this.pcManager !== negotiated) {
+             // negotiation was aborted due to engine close or restart, resolve
+             // cleanly to avoid triggering a cascading reconnect loop
+             resolve();
+@@ -25889,6 +25923,7 @@
+   clearReconnectTimeout() {
+     if (this.reconnectTimeout) {
+       CriticalTimers.clearTimeout(this.reconnectTimeout);
++      this.reconnectTimeout = undefined;
+     }
+   }
+   clearPendingReconnect() {
 diff --git a/dist/src/room/track/LocalVideoTrack.d.ts b/dist/src/room/track/LocalVideoTrack.d.ts
-index e7fcc72..5cc1844 100644
+index e7fcc725146416e245d05e2ae17cef4928d1b131..e4f619723c1e9ce990beb2c9674f949223ca927f 100644
 --- a/dist/src/room/track/LocalVideoTrack.d.ts
 +++ b/dist/src/room/track/LocalVideoTrack.d.ts
 @@ -4,7 +4,7 @@ import type { VideoSenderStats } from '../stats';
@@ -56,7 +98,7 @@ index e7fcc72..5cc1844 100644
      protected onSenderTrackSwapped(): Promise<void>;
      /**
 diff --git a/dist/ts4.2/room/track/LocalVideoTrack.d.ts b/dist/ts4.2/room/track/LocalVideoTrack.d.ts
-index f83f934..ce1a5bf 100644
+index 66223952e4e947a8a9d3dc0788d2dae29eedd6c8..bbc27e8829fe88522354b23e61bf3113b6c53a17 100644
 --- a/dist/ts4.2/room/track/LocalVideoTrack.d.ts
 +++ b/dist/ts4.2/room/track/LocalVideoTrack.d.ts
 @@ -4,7 +4,7 @@ import type { VideoSenderStats } from '../stats';
@@ -76,8 +118,59 @@ index f83f934..ce1a5bf 100644
      restartTrack(options?: VideoCaptureOptions): Promise<void>;
      protected onSenderTrackSwapped(): Promise<void>;
      /**
+diff --git a/src/room/RTCEngine.ts b/src/room/RTCEngine.ts
+index b640f4316a53b4c4f4211849b78457f425f8849c..b007be731f3b42d1e9a3f09fba3af654137204e1 100644
+--- a/src/room/RTCEngine.ts
++++ b/src/room/RTCEngine.ts
+@@ -1212,11 +1212,17 @@ export default class RTCEngine extends (EventEmitter as new () => TypedEventEmit
+       // since the current engine may have inherited a regional url
+       this.emit(EngineEvent.TokenRefreshed, this.token);
+     }
+-    this.reconnectTimeout = CriticalTimers.setTimeout(
++    // Konkord: a failed attempt schedules the next one before this runs: only
++    // its own timer is forgotten, or the next could no longer be cancelled and
++    // took down the connection that came back another way
++    const timer = CriticalTimers.setTimeout(
+       () =>
+-        this.attemptReconnect(disconnectReason).finally(() => (this.reconnectTimeout = undefined)),
++        this.attemptReconnect(disconnectReason).finally(() => {
++          if (this.reconnectTimeout === timer) this.reconnectTimeout = undefined;
++        }),
+       delay,
+     );
++    this.reconnectTimeout = timer;
+   };
+ 
+   /**
+@@ -1796,6 +1802,7 @@ export default class RTCEngine extends (EventEmitter as new () => TypedEventEmit
+       }
+ 
+       const abortController = new AbortController();
++      const negotiated = this.pcManager;
+ 
+       const handleClosed = () => {
+         abortController.abort();
+@@ -1816,7 +1823,9 @@ export default class RTCEngine extends (EventEmitter as new () => TypedEventEmit
+         await this.pcManager.negotiate(abortController);
+         resolve();
+       } catch (e: unknown) {
+-        if (abortController.signal.aborted) {
++        // Konkord: or it was for a connection already replaced by a new one: its
++        // time running out (15 s) took the new one down
++        if (abortController.signal.aborted || this.pcManager !== negotiated) {
+           // negotiation was aborted due to engine close or restart, resolve
+           // cleanly to avoid triggering a cascading reconnect loop
+           resolve();
+@@ -1972,6 +1981,7 @@
+   private clearReconnectTimeout() {
+     if (this.reconnectTimeout) {
+       CriticalTimers.clearTimeout(this.reconnectTimeout);
++      this.reconnectTimeout = undefined;
+     }
+   }
+ 
 diff --git a/src/room/track/LocalVideoTrack.ts b/src/room/track/LocalVideoTrack.ts
-index 31683db..80b549e 100644
+index 31683db86ad2476e59e407ed167030cb5e022a75..267cf7a3f354e04a5501588a34e641925c83d15c 100644
 --- a/src/room/track/LocalVideoTrack.ts
 +++ b/src/room/track/LocalVideoTrack.ts
 @@ -19,10 +19,16 @@ import type { LoggerOptions } from '../types';
@@ -96,13 +189,13 @@ index 31683db..80b549e 100644
  import type { TrackProcessor } from './processor/types';
 -import { constraintsForOptions } from './utils';
 +import { constraintsForOptions, screenCaptureToDisplayMediaStreamOptions } from './utils';
-
+ 
  export class SimulcastTrackInfo {
    codec: VideoCodec;
 @@ -267,6 +273,36 @@ export default class LocalVideoTrack extends LocalTrack<Track.Kind.Video> {
      this.setPublishingLayers(this.isSvcPublish(this.codec), qualities);
    }
-
+ 
 +  async applyScreenShareConstraints(
 +    constraints: Pick<ScreenShareCaptureOptions, 'resolution' | 'contentHint'>,
 +    videoEncoding?: VideoEncoding,

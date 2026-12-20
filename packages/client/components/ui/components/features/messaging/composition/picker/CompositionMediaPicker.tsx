@@ -150,6 +150,7 @@ export function CompositionMediaPicker(props: Props) {
         <Show when={show()}>
           <Portal mount={document.getElementById("floating")!}>
             <Motion
+              data-tab-scope
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

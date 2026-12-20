@@ -17,23 +17,47 @@
  * 0.3.19 the app wrote the date alone, from 0.3.20 on the date and the
  * reason. (By the date, a computer that dies again on the day of the update,
  * or one with its clock behind, would be forgiven at every start.)
+ *
+ * One frozen page at a stream's start (Radeon RX
+ * 9070 XT, two 4K screens) turned it off for good, and his streams went on
+ * the processor with 3 s stalls. A file with its reason gets one more try an
+ * hour after it was written (the start that follows a death goes without it,
+ * so a card that can't do it doesn't die in a loop); one written after that
+ * try says "again" and stays for good.
  */
 
 /** Why the capture on the graphics card was turned off */
 export type CaptureOffReason = "died" | "ended-early";
 
-/** What goes in the file: when and why */
-export function flagText(now: number, reason: CaptureOffReason) {
-  return `${new Date(now).toISOString()} ${reason}`;
+/** How long after it was turned off the second try comes */
+export const SECOND_TRY_AFTER_MS = 60 * 60_000;
+
+/**
+ * What goes in the file: when and why, and "again" when it was turned off
+ * after its second try (that one stays)
+ */
+export function flagText(
+  now: number,
+  reason: CaptureOffReason,
+  again = false,
+) {
+  return `${new Date(now).toISOString()} ${reason}${again ? " again" : ""}`;
 }
 
 /**
  * Whether a file with this text is forgotten: one written by an app that
- * didn't say why yet (a date and nothing else). One that can't be read as a
- * date stays (nothing says it is an old one)
+ * didn't say why yet (a date and nothing else), or one with its reason
+ * written over an hour ago, not after a second try. One that can't be read
+ * as a date stays (nothing says it is an old one), and so does one dated
+ * after now (a clock gone back)
  */
-export function isForgiven(text: string) {
-  return OLD_FILE.test(text.trim());
+export function isForgiven(text: string, now: number) {
+  const trimmed = text.trim();
+  if (OLD_FILE.test(trimmed)) return true;
+  const match = WITH_REASON.exec(trimmed);
+  if (!match) return false;
+  const age = now - Date.parse(match[1]);
+  return age >= SECOND_TRY_AFTER_MS;
 }
 
 /**
@@ -54,3 +78,6 @@ export function windowsSuitsCardCapture(release: string) {
 /** Exactly what the app wrote until 0.3.19 (a file cut short doesn't pass) */
 const OLD_FILE =
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$/;
+/** What the app writes from 0.3.20 on, not after a second try */
+const WITH_REASON =
+  /^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z) (died|ended-early)$/;
