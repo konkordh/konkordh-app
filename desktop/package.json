@@ -1,7 +1,7 @@
 {
   "name": "konkord-desktop",
   "productName": "Konkord",
-  "version": "0.3.33",
+  "version": "0.3.34",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start -- --no-sandbox",
@@ -37,7 +37,7 @@
     "@types/discord-rpc": "^4.0.9",
     "@typescript-eslint/eslint-plugin": "^5.62.0",
     "@typescript-eslint/parser": "^5.62.0",
-    "electron": "44.3.0",
+    "electron": "44.13.3",
     "electron-windows-store": "^2.1.0",
     "eslint": "^8.57.1",
     "eslint-plugin-import": "^2.32.0",

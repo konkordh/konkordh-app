@@ -23,7 +23,6 @@ import Native from "./user/Native";
 import Notifications from "./user/notifications/Notifications";
 import { EditProfile } from "./user/profile";
 import { Sessions } from "./user/Sessions";
-import { EditSubscription } from "./user/subscriptions";
 import { Vip } from "./user/Vip";
 import { VoiceSettings } from "./user/voice/VoiceSettings";
 
@@ -79,8 +78,6 @@ const Config: SettingsConfiguration<{ server: Server }> = {
         return <Vip />;
       case "cosmetics":
         return <Cosmetics />;
-      case "subscribe":
-        return <EditSubscription />;
       case "native":
         return <Native />;
       case "voice":
@@ -172,17 +169,6 @@ const Config: SettingsConfiguration<{ server: Server }> = {
               id: "feedback",
               icon: <Symbol size={20}>rate_review</Symbol>,
               title: <Trans>Feedback</Trans>,
-            },
-          ],
-        },
-        {
-          title: <Trans>Subscriptions</Trans>,
-          hidden: import.meta.env.PROD,
-          entries: [
-            {
-              id: "subscribe",
-              icon: <Symbol size={20}>workspace_premium</Symbol>,
-              title: "[premium]",
             },
           ],
         },

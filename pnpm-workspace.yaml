@@ -25,6 +25,11 @@ overrides:
   # with several the text box's highlighter read the wrong one and died at the
   # first letter: no bold, italic, quotes… while writing
   "@lezer/common": "1.5.7"
+  # Konkord: the text box's core, one copy of each too (two copies don't know
+  # each other's documents), and none older than 1.42.3 (a paste could run code)
+  "prosemirror-model": "1.25.13"
+  "prosemirror-transform": "1.13.0"
+  "prosemirror-view": "1.44.4"
 
 patchedDependencies:
   livekit-client: patches/livekit-client.patch
