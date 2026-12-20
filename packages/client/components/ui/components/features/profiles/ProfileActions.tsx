@@ -61,8 +61,6 @@ export function ProfileActions(props: {
   return (
     <Actions width={props.width}>
       <Show when={props.user.relationship === "None" && !props.user.bot}>
-        {/* Konkord: the server only lets friends message each other */}
-        <Hint data-profile-hint>Só amigos trocam mensagens.</Hint>
         <Button onPress={() => props.user.addFriend()}>
           <Label>
             <Trans>Add friend</Trans>
@@ -72,7 +70,7 @@ export function ProfileActions(props: {
       <Show when={props.user.relationship === "Incoming"}>
         <Button onPress={() => props.user.addFriend()}>
           <Label>
-            <Trans>Accept friend request</Trans>
+            <Trans>Accept</Trans>
           </Label>
         </Button>
         <IconButton onPress={() => props.user.removeFriend()}>
@@ -80,12 +78,9 @@ export function ProfileActions(props: {
         </IconButton>
       </Show>
       <Show when={props.user.relationship === "Outgoing"}>
-        <Hint data-profile-hint>
-          Pedido enviado: quando aceitar, vocês podem conversar.
-        </Hint>
         <Button onPress={() => props.user.removeFriend()}>
           <Label>
-            <Trans>Cancel friend request</Trans>
+            <Trans>Cancel request</Trans>
           </Label>
         </Button>
       </Show>
@@ -151,8 +146,7 @@ const Actions = styled("div", {
       flexShrink: 1,
       minWidth: 0,
     },
-    // Konkord: on a phone a row below the name (ProfileBanner's Under), the
-    // hint on its own line above the buttons (it was squeezed into a column)
+    // Konkord: on a phone a row below the name (ProfileBanner's Under)
     // (Under is no box there: the buttons keep their own place over the
     // profile effect and frame)
     _phone: {
@@ -162,7 +156,6 @@ const Actions = styled("div", {
       flexWrap: "wrap",
       rowGap: "var(--gap-sm)",
       padding: "var(--gap-sm) var(--gap-md) 0",
-      "& > [data-profile-hint]": { flexBasis: "100%" },
     },
   },
   variants: {
@@ -174,20 +167,6 @@ const Actions = styled("div", {
         gridColumn: "1 / 3",
       },
     },
-  },
-});
-
-/**
- * Konkord: why there's no "Message" button
- */
-const Hint = styled("span", {
-  base: {
-    flex: "1 1 120px",
-    minWidth: 0,
-    fontSize: "12px",
-    lineHeight: "1.3",
-    color:
-      "color-mix(in srgb, var(--md-sys-color-on-surface) 70%, transparent)",
   },
 });
 

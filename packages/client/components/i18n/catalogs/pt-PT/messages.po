@@ -741,6 +741,10 @@ msgstr ""
 msgid "Cancel friend request"
 msgstr "Cancelar pedido de amizade"
 
+#: components/ui/components/features/profiles/ProfileActions.tsx
+msgid "Cancel request"
+msgstr "Cancelar pedido"
+
 #: components/app/menus/DraftMessageContextMenu.tsx
 msgid "Cancel message"
 msgstr "Cancelar mensagem"

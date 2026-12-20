@@ -11,6 +11,7 @@ import { Avatar, Ripple, UserStatus, typography } from "../../design";
 import { Row } from "../../layout";
 import { firstWorking } from "../../utils/brokenPictures";
 import { StyledName } from "./NameStyle";
+import { ProfileHint } from "./ProfileHint";
 import { VipBadge } from "./VipBadge";
 
 export function ProfileBanner(props: {
@@ -123,6 +124,9 @@ export function ProfileBanner(props: {
             </OverflowingText>
           </Pronouns>
         </Row>
+        <Show when={props.actions}>
+          <ProfileHint user={props.user} />
+        </Show>
       </UserDetails>
     </Hero>
   );
