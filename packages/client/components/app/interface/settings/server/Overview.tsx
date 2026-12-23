@@ -25,6 +25,7 @@ import {
 } from "@revolt/modal/modals/decorate/pictures";
 
 import { ServerSettingsProps } from "../ServerSettings";
+import { saveBar, saveNote } from "../user/profile/UserProfileEditor";
 
 /**
  * Server overview
@@ -432,7 +433,16 @@ export default function ServerOverview(props: ServerSettingsProps) {
               </For>
             </Form2.Select>
           </Column>
-          <Row>
+          {/* Konkord: in sight while something is unsaved, like the profile's */}
+          <div
+            class={saveBar}
+            data-unsaved={editGroup.isDirty ? "" : undefined}
+          >
+            <Show when={editGroup.isDirty}>
+              <span class={saveNote}>
+                {editGroup.isPending ? "Salvando…" : "Ainda não salvo"}
+              </span>
+            </Show>
             <Form2.Reset group={editGroup} onReset={onReset} />
             <Form2.Submit group={editGroup} requireDirty>
               <Trans>Save</Trans>
@@ -440,7 +450,7 @@ export default function ServerOverview(props: ServerSettingsProps) {
             <Show when={editGroup.isPending}>
               <CircularProgress />
             </Show>
-          </Row>
+          </div>
         </Column>
       </form>
     </Column>

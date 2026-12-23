@@ -11,6 +11,12 @@ export const LOAD_RETRY_MS = [3_000, 6_000, 12_000, 30_000];
 export const LOAD_STALL_MS = 20_000;
 
 /**
+ * Konkord: the same once the server has answered: the app is on its way, and
+ * a slow connection needs longer than that for a first opening
+ */
+export const LOAD_SLOW_MS = 120_000;
+
+/**
  * Konkord: the app's page didn't load (no internet on a first start, the
  * server down; usually the page's own cache opens it offline). Instead of an
  * empty black window: a page saying so, counting down, which loads the app
@@ -56,17 +62,19 @@ export function retryFailedLoads(
     });
   };
 
+  const failAfter = (ms: number) => {
+    clearTimeout(stall);
+    stall = setTimeout(() => {
+      log(`window: the page neither loaded nor failed in ${ms / 1000} s`);
+      showFailure();
+    }, ms);
+  };
+
   contents.on("did-start-navigation", (details) => {
     if (!details.isMainFrame || details.isSameDocument || !isApp(details.url))
       return;
     failed = false;
-    clearTimeout(stall);
-    stall = setTimeout(() => {
-      log(
-        `window: the page neither loaded nor failed in ${LOAD_STALL_MS / 1000} s`,
-      );
-      showFailure();
-    }, LOAD_STALL_MS);
+    failAfter(LOAD_STALL_MS);
   });
 
   /** the "no connection" (or "server down") page, then the app again */
@@ -110,7 +118,8 @@ export function retryFailedLoads(
 
   // Konkord: the server answered, with an error instead of the app
   contents.on("did-navigate", (_event, url, httpResponseCode) => {
-    if (!isApp(url) || httpResponseCode < 400) return;
+    if (!isApp(url)) return;
+    if (httpResponseCode < 400) return failAfter(LOAD_SLOW_MS);
     log(`window: the server answered ${httpResponseCode} instead of the app`);
     showFailure(httpResponseCode);
   });
@@ -120,6 +129,11 @@ export function retryFailedLoads(
     if (!isApp(contents.getURL())) return;
     clearTimeout(stall);
     if (!failed) tries = 0;
+  });
+
+  // drawn and in use: a picture that never arrives isn't a failed load
+  contents.on("ipc-message", (_event, channel) => {
+    if (channel === "app:ready") clearTimeout(stall);
   });
 
   // the buttons on the "no connection" page (it has no Node or preload)

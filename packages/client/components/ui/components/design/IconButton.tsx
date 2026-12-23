@@ -55,6 +55,12 @@ export function IconButton(props: Props) {
     <button
       {...passthrough}
       {...buttonProps}
+      // Konkord: its name on hover, unless it brings its own tooltip
+      title={
+        rest["use:floating"]?.tooltip
+          ? undefined
+          : (rest["aria-label"] as string | undefined)
+      }
       ref={ref}
       class={iconButton2({
         ...style,

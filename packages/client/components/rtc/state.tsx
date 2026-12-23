@@ -12,6 +12,7 @@ import {
   untrack,
   useContext,
 } from "solid-js";
+import { Portal } from "solid-js/web";
 import {
   RoomContext,
   TrackReferenceOrPlaceholder,
@@ -120,6 +121,7 @@ import {
 import { reconnectWait } from "./reconnectWait";
 import { BACK_MS, othersIn, ring, rings } from "./ringing";
 import { isPerson, KONKORD_ROBOTS } from "./robots";
+import { onScreenLost, sameSource } from "./screenBack";
 import { setSenderEncoding } from "./senderEncoding";
 import { BannerStack, SessionRestore } from "./SessionRestore";
 import { soundboard } from "./soundboard";
@@ -215,6 +217,10 @@ const CAPTURE_ENDED_EARLY_MS = 15_000;
 /** Konkord: a whole screen's capture ending by itself this soon is the
  * computer failing to capture, not the person */
 const SCREEN_CAPTURE_FAILED_MS = 3_000;
+/** Waits before each try at a screen whose capture ended (Windows is still
+ * arranging the screens), and how many captures brought back in a minute */
+const SCREEN_BACK_MS = [500, 1_500, 3_000, 5_000];
+const SCREEN_BACK_LIMIT = 5;
 
 /**
  * Konkord: participant attribute listing whose screen shares they are watching
@@ -253,6 +259,8 @@ export type StreamFormat = {
  */
 export type ShareChoice = {
   source: string;
+  /** a whole screen's own id (desktop app 0.3.35), see sameSource */
+  display?: string;
   quality: ScreenShareQualityName;
   audio: boolean;
 };
@@ -328,6 +336,8 @@ const CALL_CHAT_TOPIC = "konkord.chat";
  */
 const MOVED_AFTER_REMOVED_MS = 3000;
 const CALL_CHAT_MAX_MESSAGES = 200;
+/** Konkord: no call for this long ends the Android app's call service */
+const ANDROID_CALL_END_MS = MOVED_AFTER_REMOVED_MS + 1000;
 const CALL_CHAT_MAX_LENGTH = 2000;
 
 export type CallMessage = {
@@ -789,6 +799,7 @@ export class Voice {
     this.#setStreamQuality = setStreamQuality;
     const [lastShare, setLastShare] = createSignal<ShareChoice>();
     this.lastShare = lastShare;
+    onScreenLost((ended) => this.#bringScreenBack(ended));
     this.#setLastShare = setLastShare;
 
     const [streamFormat, setStreamFormat] = createSignal<
@@ -904,10 +915,14 @@ export class Voice {
     // Konkord: Android app: foreground service while in a call (androidCall.ts)
     if (androidCallAvailable()) {
       androidCallOnHangup(() => this.disconnect());
+      // (a move leaves one call and joins the next: the service goes on, with
+      // the app in the background Android refuses to start it again)
+      let ending: ReturnType<typeof setTimeout> | undefined;
       createEffect(
         on(this.channel, (channel) => {
+          clearTimeout(ending);
           if (channel) androidCallStart(channel.name ?? "");
-          else androidCallStop();
+          else ending = setTimeout(androidCallStop, ANDROID_CALL_END_MS);
         }),
       );
     }
@@ -1849,9 +1864,11 @@ export class Voice {
             if (superseded()) return;
             // only an attempt to open it says whether the mic works (closed
             // for deafen / push to talk / push to mute isn't muted)
-            if (want) this.#settings.micOn = track != null;
-            // the key may have been pressed / let go while it was opening
-            if (this.#keyControlsMic()) void this.#syncPushToTalk();
+            // (muted while it was opening stays muted)
+            if (want && !track) this.#settings.micOn = false;
+            // the key, mute or deafen may have been pressed / let go while it
+            // was opening
+            void this.#syncPushToTalk();
             // Konkord: before the microphone opens a browser hides the
             // devices' names (no permission yet): read them again now
             if (track) this.noteDevices();
@@ -1984,6 +2001,8 @@ export class Voice {
     // Konkord (one call): the voice sent to Stoat's call is
     // muted, back or gone with ours, at once
     const micToBridge = () => {
+      // (the processing of a call already left may finish starting late)
+      if (superseded()) return;
       const pub = room.localParticipant.getTrackPublication(
         Track.Source.Microphone,
       );
@@ -2354,6 +2373,10 @@ export class Voice {
       return false;
     // (#removedFrom is cleared by connect itself: if it stops early, the
     // "you left" sound and notice still come)
+    // (our server up: Stoat's entry would only join there and come straight
+    // back, two connections and three sounds for one move)
+    const ours =
+      konkordVoice.activeFor(channel) && konkordVoice.allowed(channel.id);
     const node = entry
       ? this.config.features.livekit.nodes.find(
           (option: { name: string }) => option.name === entry.node,
@@ -2361,7 +2384,9 @@ export class Voice {
       : undefined;
     void this.connect(
       channel,
-      node && entry ? { url: node.public_url, token: entry.token } : undefined,
+      node && entry && !ours
+        ? { url: node.public_url, token: entry.token }
+        : undefined,
       // (taken out of the old call first, it's no first call to test for)
       { moved: true },
     );
@@ -2491,17 +2516,18 @@ export class Voice {
     appAudio = false,
     resume?: ShareChoice,
   ) {
+    this.#picked = undefined;
     if (!window.native?.onceScreenPicker) return;
     window.native.onceScreenPicker((sources) => {
       // Konkord: starting again after a reload: the same screen / window,
       // quality and audio, no picker (it opens if that window is gone)
-      const again = resume && sources.find((s) => s.id === resume.source);
+      const again = resume && sameSource(sources, resume);
       if (resume && again) {
         window.native.screenPickerCallback(
           again.idx,
           resume.audio && !appAudio,
         );
-        this.#setLastShare(resume);
+        this.#picked = resume;
         onPick(resume.quality, resume.audio, again.id);
         return;
       }
@@ -2517,15 +2543,104 @@ export class Voice {
         ) => {
           // with the programs' own sound the desktop app shares the picture only
           window.native.screenPickerCallback(idx, audio && !appAudio);
-          const source = sources.find((source) => source.idx === idx)?.id;
+          const picked = sources.find((source) => source.idx === idx);
+          const source = picked?.id;
           if (source)
-            this.#setLastShare({ source, quality: qualityName, audio });
+            this.#picked = {
+              source,
+              display: picked.displayId,
+              quality: qualityName,
+              audio,
+            };
           onPick(qualityName, audio, source);
         },
         sources: sources,
         qualities: pickerQualities(qualities),
       });
     });
+  }
+
+  /** What was picked in the picker: ours once its capture is streaming */
+  #picked?: ShareChoice;
+  /** The picker is open to change what we stream */
+  #picking = false;
+  /** When a screen's capture was brought back, the last minute */
+  #screenBack: number[] = [];
+
+  /**
+   * Konkord: the capture of the screen we stream ended by itself (another
+   * screen turned on or off, see screenBack.ts): the same screen again, in the
+   * same stream. Who watches keeps the last picture meanwhile; the sound is
+   * another capture and goes on
+   * @returns false when it didn't come back: the stream ends
+   */
+  async #bringScreenBack(ended: MediaStreamTrack) {
+    const room = untrack(() => this.room());
+    const share = untrack(() => this.lastShare());
+    /** our stream, while the capture that ended is still its picture */
+    const streaming = () => {
+      const track = room?.localParticipant.getTrackPublication(
+        Track.Source.ScreenShare,
+      )?.videoTrack;
+      return track instanceof LocalVideoTrack &&
+        track.mediaStreamTrack === ended
+        ? track
+        : undefined;
+    };
+    const now = Date.now();
+    this.#screenBack = this.#screenBack.filter((at) => now - at < 60_000);
+    if (
+      !share?.display ||
+      // (not published yet, or not any more)
+      !streaming() ||
+      // (ending right at the start: this computer can't capture this way)
+      now - this.#shareStartedAt < SCREEN_CAPTURE_FAILED_MS ||
+      this.#screenBack.length >= SCREEN_BACK_LIMIT
+    )
+      return false;
+    this.#screenBack.push(now);
+
+    for (const wait of SCREEN_BACK_MS) {
+      // (asking again would close the picker the person has open)
+      do await new Promise((resolve) => setTimeout(resolve, wait));
+      while (this.#picking);
+      // (stopped, or another screen picked, meanwhile: nothing to bring back,
+      // and livekit no longer listens to the capture that ended)
+      if (!streaming()) return false;
+      window.native.onceScreenPicker((sources) =>
+        window.native.screenPickerCallback(
+          sameSource(sources, share)?.idx ?? -1,
+          false,
+        ),
+      );
+      const stream = await navigator.mediaDevices
+        .getDisplayMedia({ video: true })
+        .catch(() => undefined);
+      const picture = stream?.getVideoTracks()[0];
+      if (!picture) continue;
+      const track = streaming();
+      if (track) {
+        // the size and frame rate it had
+        picture.contentHint = ended.contentHint;
+        await picture.applyConstraints(ended.getConstraints()).catch(() => {});
+        await track.replaceTrack(picture, true).catch(() => {});
+      }
+      if (
+        !track ||
+        track.mediaStreamTrack !== picture ||
+        // (stopped while it was being swapped)
+        room?.localParticipant.getTrackPublication(Track.Source.ScreenShare)
+          ?.videoTrack !== track
+      ) {
+        picture.stop();
+        continue;
+      }
+      this.#direct()?.refreshSource();
+      this.#backup()?.refresh();
+      console.warn("[konkord] the screen's capture ended: started again");
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -2559,6 +2674,7 @@ export class Voice {
     );
 
     let stream: MediaStream;
+    this.#picking = true;
     try {
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
@@ -2580,6 +2696,8 @@ export class Voice {
         this.openModal({ type: "error2", error: mediaError(e, "screen") });
       }
       return;
+    } finally {
+      this.#picking = false;
     }
 
     const [newVideo] = stream.getVideoTracks();
@@ -2607,6 +2725,7 @@ export class Voice {
     try {
       await video.replaceTrack(newVideo, true);
       replaced = true;
+      this.#setLastShare(this.#picked);
       this.#direct()?.refreshSource();
       // Konkord: the copy through Stoat too (nothing of the old window)
       this.#backup()?.refresh();
@@ -2822,19 +2941,24 @@ export class Voice {
    * new direct connection and a fresh copy from the server
    */
   reloadStream(identity: string) {
-    const participant = this.room()?.remoteParticipants.get(identity);
-    if (!participant || !untrack(() => this.watching()).has(identity)) return;
+    const room = this.room();
+    if (!room || !untrack(() => this.watching()).has(identity)) return;
     // repeated clicks would look like hammering the streamer
     if (this.#reloading.has(identity)) return;
     this.#reloading.add(identity);
 
     // the server copy goes first, so dropping the direct one doesn't bring
     // the old server copy back
-    for (const publication of participant.trackPublications.values()) {
+    // (someone only on Stoat's app isn't in our room)
+    const participant = room.remoteParticipants.get(identity);
+    for (const publication of participant?.trackPublications.values() ?? []) {
       if (publication.source === Track.Source.ScreenShare)
         publication.setSubscribed(false);
     }
     untrack(() => this.#direct())?.unwatch(identity);
+    // the copy through Stoat too: asked again if the direct one fails
+    untrack(() => this.#backup())?.done(identity);
+    this.applyWatching();
     setTimeout(() => {
       this.#reloading.delete(identity);
       this.applyWatching();
@@ -2918,7 +3042,12 @@ export class Voice {
     // Konkord (one call): people only on Stoat's app stream
     // there, straight from Stoat's call
     untrack(() => this.#backup())?.watchThere(
-      new Set(there.filter((identity) => watching.has(identity))),
+      new Set(
+        there.filter(
+          (identity) =>
+            watching.has(identity) && !this.#reloading.has(identity),
+        ),
+      ),
     );
 
     if (room.state === ConnectionState.Connected) {
@@ -3298,6 +3427,10 @@ export class Voice {
       this.#setDirectCam();
       this.#directVoice()?.close();
       this.#setDirectVoice();
+      // Konkord: LiveKit only ends the processing once it has started: left
+      // in its first moments, it ran until the app closed
+      void this.voiceProcessor?.destroy();
+      this.voiceProcessor = undefined;
       room.removeAllListeners();
       room.disconnect();
 
@@ -3332,48 +3465,50 @@ export class Voice {
       const room = this.room();
       if (!room) throw "invalid state";
 
-      // Konkord: end the mic test first. The toggle below works from the real
-      // microphone state, which the test turned off while micOn stayed true.
-      if (untrack(() => this.micTest())) {
-        const wasTalking = this.#micTestRestoreMic;
-        this.stopMicTest(false);
-        if (wasTalking && !this.#settings.deafen) {
-          // deafening: the mic is already off, keep it that way
-          this.#settings.deafen = true;
-          this.sound.playSound("deafen");
-          this.publishDeafened();
-          return;
-        }
-      }
-      // Konkord: with push to talk / push to mute the key decides; toggling
-      // the real mic below would open it for a moment while the key keeps it
-      // closed
-      if (this.#keyControlsMic()) {
-        this.#settings.deafen = !this.#settings.deafen;
-        if (fromMute) this.#settings.micOn = true;
-        this.sound.playSound(this.#settings.deafen ? "deafen" : "undeafen");
-        this.publishDeafened();
-        await this.#syncPushToTalk();
-        return;
-      }
-      await room.localParticipant.setMicrophoneEnabled(
-        (this.#settings.micOn || !!fromMute) &&
-          !room.localParticipant.isMicrophoneEnabled,
-      );
+      // Konkord: end the mic test first
+      if (untrack(() => this.micTest())) this.stopMicTest(false);
 
-      this.#settings.deafen = !this.#settings.deafen;
-      if (fromMute) {
-        this.#settings.micOn = room.localParticipant.isMicrophoneEnabled;
-      }
-      if (this.#settings.deafen) {
-        this.sound.playSound("deafen");
-      } else {
-        this.sound.playSound("undeafen");
-      }
+      const { deafen, micOn } = this.#settings;
+      this.#settings.deafen = !deafen;
+      if (fromMute) this.#settings.micOn = true;
+      this.sound.playSound(deafen ? "undeafen" : "deafen");
       this.publishDeafened();
+      await this.#applyMic(room, () => {
+        this.#settings.deafen = deafen;
+        this.#settings.micOn = micOn;
+        this.publishDeafened();
+      });
     } catch (e) {
       this.onErr(e, "microphone");
     }
+  }
+
+  /**
+   * Konkord: open or close the microphone as mute and deafen say now. Decided
+   * from them, never from the published microphone: while the call connects
+   * nothing is published yet, and a press meant to close it opened it
+   * @param undo the microphone didn't open: the press is taken back
+   */
+  async #applyMic(room: Room, undo: () => void) {
+    // (with push to talk / push to mute the key decides)
+    if (this.#keyControlsMic()) return this.#syncPushToTalk();
+    // (the call opens it, or not, once connected; after reconnecting it
+    // doesn't, so that one is told now)
+    if (untrack(() => this.state()) === "CONNECTING") return;
+    const want = this.#wantMic() && this.speakingPermission;
+    try {
+      await room.localParticipant.setMicrophoneEnabled(want);
+    } catch (e) {
+      // (left or moved meanwhile: says nothing about the call we are in now)
+      if (untrack(() => this.room()) !== room) return;
+      // (closing one that was still opening fails with it: closed all the
+      // same, and the press stands)
+      if (!want && !room.localParticipant.isMicrophoneEnabled) return;
+      undo();
+      throw e;
+    }
+    // (it opened late: closed again if mute was pressed meanwhile)
+    if (want) void this.#syncPushToTalk();
   }
 
   /**
@@ -3928,28 +4063,15 @@ export class Voice {
       this.toggleDeafen(true);
       return;
     }
-    // Konkord: with push to talk, muting means the key does nothing; with push
-    // to mute, the mic stays off when the key is let go
-    if (this.#keyControlsMic()) {
-      this.#settings.micOn = !this.#settings.micOn;
-      this.sound.playSound(this.#settings.micOn ? "unmute" : "mute");
-      await this.#syncPushToTalk();
-      return;
-    }
     try {
       const room = this.room();
       if (!room) throw "invalid state";
-      await room.localParticipant.setMicrophoneEnabled(
-        !room.localParticipant.isMicrophoneEnabled,
-      );
-
-      this.#settings.micOn = room.localParticipant.isMicrophoneEnabled;
-
-      if (this.#settings.micOn) {
-        this.sound.playSound("unmute");
-      } else {
-        this.sound.playSound("mute");
-      }
+      // Konkord: with push to talk, muting means the key does nothing; with
+      // push to mute, the mic stays off when the key is let go
+      const { micOn } = this.#settings;
+      this.#settings.micOn = !micOn;
+      this.sound.playSound(micOn ? "mute" : "unmute");
+      await this.#applyMic(room, () => (this.#settings.micOn = micOn));
     } catch (e) {
       this.onErr(e, "microphone");
     }
@@ -4303,6 +4425,7 @@ export class Voice {
           // This catches the ending and disables screen sharing on our side. If this weren't here,
           // livekit would still share stream audio after closing the window being streamed.
           this.#shareStartedAt = Date.now();
+          this.#setLastShare(this.#picked);
           this.#shareSurface = screenPickerSource?.split(":")[0];
           this.#streamStarted(heldTo30);
           localTrack.on("ended", () => {
@@ -4825,11 +4948,13 @@ export function VoiceContext(props: { children: JSX.Element }) {
 
   // Konkord: moved to another call by someone allowed to (memberMove.ts):
   // on our voice server an attribute the server sets on us in the call...
+  const sayMoved = (channel: Channel | undefined) =>
+    snackbar.show({
+      message: t`Someone moved you to ${channel?.name ?? ""}.`,
+      latest: "moved",
+    });
   const moved = (channel: Channel | undefined) => {
-    if (untrack(() => voice.movedTo(channel)))
-      snackbar.show({
-        message: t`Someone moved you to ${channel?.name ?? ""}.`,
-      });
+    if (untrack(() => voice.movedTo(channel))) sayMoved(channel);
   };
   createEffect(() => {
     const room = voice.provider() === "konkord" ? voice.room() : undefined;
@@ -4877,10 +5002,7 @@ export function VoiceContext(props: { children: JSX.Element }) {
         console.info(
           `[konkord] Stoat moved us to another call: ${switching ? "switching" : `ignored (call ${channel ? "not ours here" : "unknown"})`}`,
         );
-        if (switching)
-          snackbar.show({
-            message: t`Someone moved you to ${channel?.name ?? ""}.`,
-          });
+        if (switching) sayMoved(channel);
       }
     };
     current.events.on("event", onEvent as never);
@@ -5227,14 +5349,18 @@ export function VoiceContext(props: { children: JSX.Element }) {
     <voiceContext.Provider value={voice}>
       <RoomContext.Provider value={voice.room}>
         <VoiceCallCardContext>{props.children}</VoiceCallCardContext>
-        <BannerStack>
-          <SessionRestore />
-          <AfkMove />
-          <StreamFitNotice />
-          <StreamWaitNotice />
-          <StreamEaseNotice />
-          <StreamCrashNotice />
-        </BannerStack>
+        {/* Konkord: in #floating, or the call card covered them (and in full
+            screen nothing else is shown) */}
+        <Portal mount={document.getElementById("floating")!}>
+          <BannerStack>
+            <SessionRestore />
+            <AfkMove />
+            <StreamFitNotice />
+            <StreamWaitNotice />
+            <StreamEaseNotice />
+            <StreamCrashNotice />
+          </BannerStack>
+        </Portal>
         <ForceUpdate />
         <InRoom>
           <RoomAudioManager />

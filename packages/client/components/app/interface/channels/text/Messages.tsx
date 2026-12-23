@@ -351,6 +351,8 @@ export function Messages(props: Props) {
         );
       }
     } catch {
+      // Konkord: new messages kept going to a list nobody reads any more
+      if (collectedMessages === collected) collectedMessages = undefined;
       if (preempted()) return;
 
       // Keep track of any failures (and allow retry / other actions)
@@ -593,6 +595,8 @@ export function Messages(props: Props) {
           });
         });
       } catch {
+        // Konkord: (as in caseInitialLoad)
+        if (collectedMessages === collected) collectedMessages = undefined;
         if (preempted()) return;
 
         // Keep track of any failures (and allow retry / other actions)
@@ -834,18 +838,30 @@ export function Messages(props: Props) {
     c.removeListener("messageDelete", onMessageDelete);
   });
 
+  /** Konkord: the last message we had when the connection dropped */
+  let lastBeforeDrop: string | undefined;
+
   // Ensure that we reload when lifecycle state changes
   createEffect(
     on(
       () => lifecycle.lifecycle.state(),
       (state) => {
-        if (
-          state === State.Connected &&
-          isAtEnd() &&
-          canReadHistory() &&
-          !props.highlightedMessageId()
-        ) {
-          caseInitialLoad();
+        if (state !== State.Connected) {
+          lastBeforeDrop ??= messages()[0]?.id;
+          return;
+        }
+        const last = lastBeforeDrop;
+        lastBeforeDrop = undefined;
+        if (isAtEnd() && canReadHistory()) {
+          // Konkord: opened at a message (a notification, a link): stay there
+          // and fetch what came while disconnected from the last one we have
+          // (it was never fetched, and new ones were added after the hole)
+          if (props.highlightedMessageId()) {
+            // (one that already came is after the hole too: fetched again,
+            // in its place)
+            if (last) setMessages((all) => all.filter(({ id }) => id <= last));
+            setAtEndFor("");
+          } else caseInitialLoad();
         }
       },
       { defer: true },

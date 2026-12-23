@@ -5,6 +5,7 @@ import { css } from "styled-system/css";
 import { Dialog, humanFileSize } from "@revolt/ui";
 import { Slider } from "@revolt/ui/components/design/Slider";
 
+import { onEscape } from "..";
 import type { CropProcessOptions } from "./CropProcess";
 import { PLANS, maxSeconds, outputSize } from "./videoGif/encode";
 import { cropBox, encodeInWorker, grabFrames } from "./videoGif/frames";
@@ -141,6 +142,8 @@ export function videoProcess(options: CropProcessOptions) {
       video.currentTime = start();
       video.play().catch(() => {});
     }
+
+    onEscape(() => (step() === "done" ? setStep("edit") : resolve(null)));
 
     const actions = () =>
       step() === "done"

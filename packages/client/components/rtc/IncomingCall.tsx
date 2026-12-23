@@ -6,6 +6,7 @@ import {
   onCleanup,
   untrack,
 } from "solid-js";
+import { Portal } from "solid-js/web";
 
 import type { Channel, Message } from "@stoat/lib";
 
@@ -241,56 +242,62 @@ export function IncomingCall() {
 
   return (
     <Show when={waiting().length}>
-      <div
-        role="status"
-        style={{
-          position: "fixed",
-          right: "16px",
-          bottom: "16px",
-          "z-index": "60",
-          display: "flex",
-          "flex-direction": "column",
-          gap: "8px",
-          "max-width": "min(360px, calc(100vw - 32px))",
-        }}
-      >
-        <For each={waiting()}>
-          {(item) => (
-            <div
-              style={{
-                display: "flex",
-                "align-items": "center",
-                gap: "10px",
-                padding: "12px 12px 12px 16px",
-                "border-radius": "14px",
-                background: "var(--md-sys-color-surface-container-high)",
-                color: "var(--md-sys-color-on-surface)",
-                "box-shadow": "0 6px 24px #0006",
-              }}
-            >
-              <span style={{ flex: 1, "line-height": 1.35 }}>{item.text}</span>
-              <Button
-                size="xs"
-                variant="filled"
-                onPress={() => {
-                  close(item.key);
-                  void voice.connect(item.channel);
+      {/* in #floating, above the call in full screen (90) and below dialogs
+          (998): from inside the page the call covered it */}
+      <Portal mount={document.getElementById("floating")!}>
+        <div
+          role="status"
+          style={{
+            position: "fixed",
+            right: "16px",
+            bottom: "16px",
+            "z-index": "990",
+            display: "flex",
+            "flex-direction": "column",
+            gap: "8px",
+            "max-width": "min(360px, calc(100vw - 32px))",
+          }}
+        >
+          <For each={waiting()}>
+            {(item) => (
+              <div
+                style={{
+                  display: "flex",
+                  "align-items": "center",
+                  gap: "10px",
+                  padding: "12px 12px 12px 16px",
+                  "border-radius": "14px",
+                  background: "var(--md-sys-color-surface-container-high)",
+                  color: "var(--md-sys-color-on-surface)",
+                  "box-shadow": "0 6px 24px #0006",
                 }}
               >
-                Entrar
-              </Button>
-              <Button
-                size="xs"
-                variant="text"
-                aria-label="Fechar"
-                onPress={() => close(item.key)}
-              >
-                ✕
-              </Button>
-            </div>
-          )}
-        </For>
-      </div>
+                <span style={{ flex: 1, "line-height": 1.35 }}>
+                  {item.text}
+                </span>
+                <Button
+                  size="xs"
+                  variant="filled"
+                  onPress={() => {
+                    close(item.key);
+                    void voice.connect(item.channel);
+                  }}
+                >
+                  Entrar
+                </Button>
+                <Button
+                  size="xs"
+                  variant="text"
+                  aria-label="Fechar"
+                  onPress={() => close(item.key)}
+                >
+                  ✕
+                </Button>
+              </div>
+            )}
+          </For>
+        </div>
+      </Portal>
     </Show>
   );
 }

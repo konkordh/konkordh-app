@@ -52,6 +52,9 @@ const schema = {
 
 const store = new Store({
   schema,
+  // Konkord: a damaged file (power cut) gives the defaults, not an app that
+  // never opens again
+  clearInvalidConfig: true,
   defaults: {
     firstLaunch: true,
     customFrame: true,

@@ -661,8 +661,9 @@ const WAITING_TEXT = {
     "A rede não deixou conectar direto com quem transmite. Tentando de novo…",
   off: "Quem transmite desligou a conexão direta.",
   // Konkord: on its way through Stoat's voice server (rtc/stoatBackup.ts)
+  // while the direct link keeps trying (it often wins)
   stoat:
-    "A ligação direta não fechou: a live vem pelo servidor do Stoat, em instantes…",
+    "A ligação direta está demorando: tentando de novo e, ao mesmo tempo, pelo servidor do Stoat. Vale a que chegar primeiro…",
 };
 
 const CAMERA_WAITING_TEXT = {

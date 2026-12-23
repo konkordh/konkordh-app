@@ -334,7 +334,7 @@ export function ForceUpdate() {
   // Konkord: in a portal, above the call card (#floating: from inside the
   // page the card covered it)
   return (
-    <Portal>
+    <Portal mount={document.getElementById("floating")!}>
       {/* the desktop app offers it in its title bar. Konkord: only to a page
           older than what is published: one opened after the publish already
           is the new version, only its service worker isn't yet */}
@@ -352,7 +352,7 @@ export function ForceUpdate() {
           )
         }
       >
-        <Banner class={phoneWide}>
+        <Banner class={phoneWide} data-update-notice>
           <Symbol>update</Symbol>
           {/* Konkord: short, one line on a phone */}
           <span class={grow}>{t`New version ready.`}</span>
@@ -373,7 +373,7 @@ export function ForceUpdate() {
         </Banner>
       </Show>
       <Show when={konkordVoice.updateRequired()}>
-        <Banner class={phoneWide}>
+        <Banner class={phoneWide} data-update-notice>
           <Symbol>update</Symbol>
           <Switch>
             <Match when={konkordVoice.updateRequired() === "site"}>

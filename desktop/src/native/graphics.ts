@@ -5,6 +5,7 @@ import { BrowserWindow, app, dialog, ipcMain, screen } from "electron";
 import { config } from "./config";
 import { captureJustAsked, gpuCaptureOn } from "./gpuCapture";
 import { log, logTail } from "./recovery";
+import { relaunch } from "./relaunch";
 
 /**
  * Konkord: what draws the app on this computer (graphics cards, their driver,
@@ -174,7 +175,7 @@ export function initGraphics() {
       .concat(visible ? [] : ["--hidden"], SAFE_ARG);
     // a moment for the page to send its report and the setting to be saved
     setTimeout(() => {
-      app.relaunch({ args });
+      relaunch(args);
       app.exit(0);
     }, 1500);
   });

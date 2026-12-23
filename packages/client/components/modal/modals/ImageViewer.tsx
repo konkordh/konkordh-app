@@ -10,6 +10,7 @@ import {
 import { Portal } from "solid-js/web";
 import { Motion, Presence } from "solid-motionone";
 
+import { useLingui } from "@lingui/solid/macro";
 import Panzoom, { PanzoomObject } from "@panzoom/panzoom";
 import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
@@ -23,6 +24,7 @@ import { Modals } from "../types";
 export function ImageViewerModal(
   props: DialogProps & Modals & { type: "image_viewer" },
 ) {
+  const { t } = useLingui();
   const [ref, setRef] = createSignal<HTMLElement>();
 
   let panzoom: PanzoomObject;
@@ -181,7 +183,7 @@ export function ImageViewerModal(
                         </IconButton>
                       </a>
                     </Show>
-                    <IconButton onPress={props.onClose}>
+                    <IconButton aria-label={t`Close`} onPress={props.onClose}>
                       <Symbol>close</Symbol>
                     </IconButton>
                   </Card>

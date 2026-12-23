@@ -4,7 +4,7 @@ import { Motion, Presence } from "solid-motionone";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
-import { Trans } from "@lingui/solid/macro";
+import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { useState } from "@revolt/state";
 import { Breadcrumbs, IconButton, Symbol, Text } from "@revolt/ui";
@@ -26,6 +26,7 @@ export function SettingsContent(props: {
 }) {
   const { navigate } = useSettingsNavigation();
   const { diagDrawer } = useState();
+  const { t } = useLingui();
   const reduceMotion =
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -84,7 +85,11 @@ export function SettingsContent(props: {
       <ActionRail>
         <Show when={props.onClose}>
           <CloseAction class="close">
-            <IconButton variant="tonal" onPress={props.onClose}>
+            <IconButton
+              variant="tonal"
+              aria-label={t`Close`}
+              onPress={props.onClose}
+            >
               <Symbol>close</Symbol>
             </IconButton>
           </CloseAction>

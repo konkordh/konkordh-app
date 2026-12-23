@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Match, Switch } from "solid-js";
 
-import { useLingui } from "@lingui/solid/macro";
+import { Trans, useLingui } from "@lingui/solid/macro";
 import { Server, ServerBan } from "@stoat/lib";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
 
@@ -75,7 +75,7 @@ export function ListServerBans(props: { server: Server }) {
         />,
         <></>,
       ]}
-      itemCount={query.data?.length}
+      itemCount={data()?.length}
     >
       {(page, itemsPerPage) => (
         <Switch>
@@ -92,6 +92,13 @@ export function ListServerBans(props: { server: Server }) {
                 page * itemsPerPage,
                 page * itemsPerPage + itemsPerPage,
               )}
+              fallback={
+                <DataTable.Row>
+                  <DataTable.Cell colspan={3}>
+                    <Trans>Nothing found.</Trans>
+                  </DataTable.Cell>
+                </DataTable.Row>
+              }
             >
               {(item) => (
                 <DataTable.Row>

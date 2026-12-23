@@ -2,6 +2,7 @@ import { decodesLocally } from "./encoderCheck";
 import { captureOf } from "./evenFrames";
 import { prefersH264Encoding } from "./h264Hardware";
 import { ParameterSets } from "./h264ParameterSets";
+import { LastPicture, realSize } from "./lastPicture";
 import { MemoryFrames } from "./memoryFrames";
 import { HIGH_SHARE } from "./streamBitrates";
 import { cardBusy } from "./streamInfo";
@@ -418,7 +419,14 @@ export class SharedEncoder {
   #resizedAt = -Infinity;
   /** For the log, when the encoder fails */
   #lastFrame = "";
-  /** Konkord: copy of the last frame encoded, sent again while the screen is still */
+  /**
+   * Konkord: the capture's last picture, sent again while the screen is still:
+   * one for all the encoders of this capture (see lastPicture.ts)
+   */
+  #last: LastPicture;
+  /** Konkord: the size our own frames are shown at (the other encoder's differ) */
+  #shown?: { displayWidth: number; displayHeight: number };
+  /** Konkord: with frames through memory, the last of those instead */
   #still?: VideoFrame;
   /** Konkord: where frames are made smaller before the encoder (see #shrink) */
   #small?: OffscreenCanvas;
@@ -492,6 +500,7 @@ export class SharedEncoder {
 
     // the browser scales and paces our own copy of the capture (on the GPU)
     this.#scaled = captureOf(source).clone();
+    this.#last = new LastPicture(captureOf(source));
 
     const canvas = document.createElement("canvas");
     canvas.width = STAND_IN_WIDTH;
@@ -755,6 +764,13 @@ export class SharedEncoder {
       }
       // every frame the capture gave counts, encoded or not
       this.#capturedFrames++;
+      // (kept even when not encoded: a still screen gives no other, and one
+      // left from before would be a second picture held, see lastPicture.ts)
+      this.#shown = {
+        displayWidth: frame.displayWidth,
+        displayHeight: frame.displayHeight,
+      };
+      if (!this.#memory) this.#keepLast(frame);
       // nobody to send to (all paused, or all on their own copy): nothing
       // to encode
       const active = [...this.#viewers].some(
@@ -771,15 +787,20 @@ export class SharedEncoder {
       const size = encodeSize(frame, this.#target.height);
       // (the screen's own resolution too: shown at the same size, its frames
       // go to the encoder at their real one, see redrawPlan)
-      const real = `${frame.visibleRect?.width}x${frame.visibleRect?.height}`;
+      const real = realSize(frame);
       this.#lastFrame = `${frame.displayWidth}x${frame.displayHeight} ${frame.format ?? "texture"}`;
       if (
         size.width !== this.#size.width ||
         size.height !== this.#size.height ||
         real !== (this.#realSize ?? real)
       ) {
-        frame.close();
         const at = performance.now();
+        // (a still screen gives only this one: #refreshStill sends it when the
+        // encoder can't go to its size now)
+        this.#keepLast(frame);
+        // (nor may one of the size before, still in line, take its place)
+        this.#memory?.forget();
+        frame.close();
         if (!this.#applying && at - this.#resizedAt >= RESIZE_EVERY_MS) {
           this.#resizedAt = at;
           this.#frameSize = size;
@@ -830,7 +851,6 @@ export class SharedEncoder {
         this.#keyWait ??= 0;
       }
       this.#needKey = false;
-      this.#keepStill(frame);
     } catch {
       // reconfiguring: the next frame goes
     }
@@ -881,8 +901,12 @@ export class SharedEncoder {
             frame.codedWidth === this.#size.width &&
             frame.codedHeight === this.#size.height &&
             frame.timestamp > this.#lastStamp
-          )
+          ) {
             this.#encode(frame);
+            this.#keepStill(frame);
+            // (nothing of the capture held while it goes through memory)
+            this.#last.letGo();
+          }
         },
         (reason) => this.#leaveMemory(reason),
       );
@@ -1039,6 +1063,13 @@ export class SharedEncoder {
     }
   }
 
+  /** The capture's newest picture, instead of whatever was kept */
+  #keepLast(frame: VideoFrame) {
+    this.#still?.close();
+    this.#still = undefined;
+    this.#last.keep(frame, performance.now());
+  }
+
   #keepStill(frame: VideoFrame) {
     this.#still?.close();
     try {
@@ -1052,26 +1083,57 @@ export class SharedEncoder {
    * Konkord: the screen didn't change for a while: the last frame again
    */
   #refreshStill(now: number) {
-    const still = this.#still;
-    if (!still || now - this.#lastInput < STILL_REFRESH_MS - 100) return;
+    if (now - this.#lastInput < STILL_REFRESH_MS - 100) return;
+    const last = this.#last.get();
+    const still = this.#still ?? last?.picture;
+    if (!still) return;
+    const since = this.#still ? this.#lastInput : last!.at;
     if (this.#encoder.state !== "configured") return;
     if (this.#encoder.encodeQueueSize > MAX_ENCODE_QUEUE) return;
-    // the encoder went to another size since
-    const size = encodeSize(still, this.#target.height);
-    if (size.width !== this.#size.width || size.height !== this.#size.height)
+    // (shown as our own frames: the other encoder's may be shown smaller)
+    const shown = this.#still ? undefined : this.#shown;
+    const size = encodeSize(shown ?? still, this.#target.height);
+    // Konkord: a size #pump had no time for (a window resized twice within
+    // RESIZE_EVERY_MS, then still), or a viewer's size changed since: ready for
+    // it first, the next round sends the picture. Waiting for a frame that
+    // never came, nothing more went out to anyone
+    const resized =
+      size.width !== this.#size.width || size.height !== this.#size.height;
+    if (resized) this.#frameSize = size;
+    const inMemory = /^(I420|NV12)/.test(still.format ?? "");
+    // (its resolution changed too, while the encoder was busy with another
+    // setup: the same, see #pump. In memory it is only the other encoder's
+    // bigger one, made smaller on the way in)
+    const another =
+      !this.#still &&
+      !inMemory &&
+      realSize(still) !== (this.#realSize ?? realSize(still));
+    if (another) this.#forgetFrames();
+    if (resized || another) {
+      this.#restartEncoder();
       return;
+    }
     let again: VideoFrame | undefined;
+    let small: VideoFrame | undefined;
     try {
       again = new VideoFrame(still, {
-        timestamp: still.timestamp + Math.round((now - this.#lastInput) * 1000),
+        ...shown,
+        timestamp: Math.max(
+          still.timestamp + Math.round((now - since) * 1000),
+          this.#lastStamp + 1,
+        ),
       });
-      this.#encoder.encode(again, { keyFrame: this.#needKey });
+      small = this.#still ? again : this.#shrink(again, size);
+      this.#encoder.encode(small, { keyFrame: this.#needKey });
       this.#lastStamp = again.timestamp;
+      // (the resolution the encoder now goes by, see #pump)
+      if (!this.#still && !inMemory) this.#realSize ??= realSize(still);
       if (this.#needKey) this.#keyFrames++;
       this.#needKey = false;
     } catch {
       // closed or reconfiguring: the next round
     }
+    if (small !== again) small?.close();
     again?.close();
   }
 
@@ -1245,6 +1307,9 @@ export class SharedEncoder {
     void this.#reader.cancel().catch(() => {});
     this.#scaled.stop();
     this.#scaled = captureOf(source).clone();
+    this.#last.letGo();
+    this.#last = new LastPicture(captureOf(source));
+    this.#shown = undefined;
     // (the encoder starts clean, as for another resolution: a still screen
     // gives one frame, and it can't be the one dropped for the restart)
     this.#forgetFrames();
@@ -1480,6 +1545,7 @@ export class SharedEncoder {
     clearInterval(this.#watchdog);
     this.#still?.close();
     this.#still = undefined;
+    this.#last.letGo();
     this.#small = undefined;
     this.#smallContext = undefined;
     this.#memory?.close();

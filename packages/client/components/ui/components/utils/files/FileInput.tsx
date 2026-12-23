@@ -1,6 +1,7 @@
 import type { JSX } from "solid-js";
 import { Match, Show, Switch, createSignal, splitProps } from "solid-js";
 
+import { useLingui } from "@lingui/solid/macro";
 import { css } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
@@ -87,6 +88,7 @@ export function FileInput(props: Props) {
     "maxSize",
     "asButtons",
   ]);
+  const { t } = useLingui();
   let inputRef: HTMLInputElement | undefined;
 
   const [pendingProcess, setPendingProcess] = createSignal<File[] | null>(null);
@@ -116,6 +118,8 @@ export function FileInput(props: Props) {
     const selected = [...e.currentTarget.files];
 
     if (local.process) {
+      // Konkord: emptied, or picking the same file again fires no "change"
+      e.currentTarget.value = "";
       setPendingProcess(selected);
       return;
     }
@@ -187,6 +191,9 @@ export function FileInput(props: Props) {
               ...(local.process ? VIDEO_TYPES : []),
             ].join(",")}
             {...remote}
+            // Konkord: emptied after each pick, it would hold the form back
+            // (the form checks its own control)
+            required={props.required && !local.process}
           />
           <Show when={props.asButtons}>
             <Button size="sm" variant="tonal" onPress={() => inputRef!.click()}>
@@ -208,7 +215,11 @@ export function FileInput(props: Props) {
                 rounded={props.imageRounded ?? true}
               >
                 <Ripple />
-                <Show when={local.file}>
+                <Show
+                  when={local.file}
+                  // Konkord: empty, it was black on black: nothing to click
+                  fallback={<Symbol size={28}>upload</Symbol>}
+                >
                   <img src={imageSrc()} />
                 </Show>
               </ImagePreview>
@@ -218,12 +229,12 @@ export function FileInput(props: Props) {
                 <span class={videoHint}>Imagem ou vídeo (vira animação)</span>
               </Show>
 
-              <Show when={props.allowRemoval !== false}>
+              <Show when={props.allowRemoval !== false && props.file}>
                 <Button
                   size="icon"
                   variant="text"
+                  aria-label={t`Remove`}
                   onPress={onClear}
-                  isDisabled={!props.file}
                 >
                   <Symbol>close</Symbol>
                 </Button>
@@ -251,7 +262,10 @@ const ImagePreview = styled("div", {
     position: "relative",
     height: "96px",
 
-    backgroundColor: "var(--md-sys-color-surface-dim)",
+    display: "grid",
+    placeItems: "center",
+    color: "var(--md-sys-color-on-surface-variant)",
+    backgroundColor: "var(--md-sys-color-surface-container-highest)",
 
     "& img": {
       display: "block",

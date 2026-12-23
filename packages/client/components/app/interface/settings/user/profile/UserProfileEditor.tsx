@@ -503,7 +503,7 @@ const pictureLabel = css({
 });
 
 // (32px: over the fade at the end of the settings' page)
-const saveBar = css({
+export const saveBar = css({
   display: "flex",
   alignItems: "center",
   gap: "var(--gap-md)",
@@ -519,7 +519,7 @@ const saveBar = css({
   },
 });
 
-const saveNote = css({
+export const saveNote = css({
   flex: 1,
   fontSize: "13px",
   fontWeight: 600,

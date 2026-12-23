@@ -10,6 +10,7 @@ import {
   desktopCapturer,
   ipcMain,
   nativeImage,
+  screen,
   session,
   systemPreferences,
 } from "electron";
@@ -24,8 +25,10 @@ import { inviteFromText } from "./inviteLink";
 import { retryFailedLoads } from "./loadRetry";
 import { initPushToTalk } from "./pushToTalk";
 import { initRecovery, log } from "./recovery";
+import { asksReload } from "./reloadKey";
 import { updateTrayMenu } from "./tray";
 import { closeSplash } from "./updates";
+import { MIN_SIZE, placeWindow } from "./windowPlace";
 
 // global reference to main window
 export let mainWindow: BrowserWindow;
@@ -116,8 +119,8 @@ export function createMainWindow() {
     // Konkord: the server list, the channel list and the content side by
     // side at a comfortable size (Discord stops at 940 wide too; at 300 the
     // layout broke and scroll bars showed up)
-    minWidth: 940,
-    minHeight: 560,
+    minWidth: MIN_SIZE.width,
+    minHeight: MIN_SIZE.height,
     width: 1280,
     height: 720,
     // Konkord: the app's own black: no flash before the page paints
@@ -144,20 +147,16 @@ export function createMainWindow() {
   // hide the options
   mainWindow.setMenu(null);
 
-  // restore last position if it was moved previously
-  if (config.windowState.x > 0 || config.windowState.y > 0) {
-    mainWindow.setPosition(
-      config.windowState.x ?? 0,
-      config.windowState.y ?? 0,
-    );
-  }
-
-  // restore last size if it was resized previously
-  if (config.windowState.width > 0 && config.windowState.height > 0) {
-    mainWindow.setSize(
-      config.windowState.width ?? 1280,
-      config.windowState.height ?? 720,
-    );
+  // restore last position and size if it was moved or resized previously
+  // Konkord: in the middle when that place isn't on any screen now
+  const saved = config.windowState;
+  if (saved.width > 0 && saved.height > 0) {
+    const { workArea } = screen.getDisplayMatching(saved);
+    const { width, height, reachable } = placeWindow(saved, workArea);
+    const back = reachable && (saved.x > 0 || saved.y > 0);
+    if (back) mainWindow.setPosition(saved.x, saved.y);
+    mainWindow.setSize(width, height);
+    if (!back) mainWindow.center();
   }
 
   // load the entrypoint
@@ -221,6 +220,8 @@ export function createMainWindow() {
 
   // rebind zoom controls to be more sensible
   mainWindow.webContents.on("before-input-event", (event, input) => {
+    // Konkord: the key coming up asked again (each press zoomed twice)
+    if (input.type !== "keyDown") return;
     if (input.control && (input.key === "=" || input.key === "+")) {
       // zoom in (+)
       event.preventDefault();
@@ -237,10 +238,7 @@ export function createMainWindow() {
       // reset zoom to default.
       event.preventDefault();
       mainWindow.webContents.setZoomLevel(0);
-    } else if (
-      input.key === "F5" ||
-      ((input.control || input.meta) && input.key.toLowerCase() === "r")
-    ) {
+    } else if (asksReload(input)) {
       event.preventDefault();
       mainWindow.webContents.reload();
     }
@@ -403,7 +401,9 @@ export function createMainWindow() {
             return;
           }
           // Shortcut for linux wayland.
-          if (sources.length == 1) {
+          // Konkord: only there: elsewhere the page answers, it may be asking
+          // for a screen that is off now, and this would be another one
+          if (sources.length == 1 && process.platform === "linux") {
             request.audioRequested
               ? callback({
                   video: sources[0],
@@ -457,6 +457,9 @@ export function createMainWindow() {
                 // Konkord: "window:<hwnd>:0", to find the program behind a window
                 id: source.id,
                 isFullScreen: source.id.startsWith("screen"),
+                // Konkord: a screen's own id: its number may change when
+                // another screen is turned on
+                displayId: source.display_id || undefined,
                 image: image?.toDataURL(),
                 // Konkord: preview of the screen / window (JPEG keeps the IPC small)
                 thumbnail:

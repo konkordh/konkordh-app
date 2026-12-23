@@ -20,7 +20,7 @@ export function SignOutSessionsModal(
     mutationFn: async () => {
       const mfa = await client().account.mfa();
       const ticket = await mfaFlow(mfa as never);
-      props.client.sessions.deleteAll(ticket!);
+      if (ticket) await props.client.sessions.deleteAll(ticket);
     },
     onError: showError,
   }));

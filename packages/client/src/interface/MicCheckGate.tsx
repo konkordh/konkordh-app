@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 
 import { MicCompare } from "@revolt/app/interface/settings/user/voice/MicCompare";
+import { onEscape } from "@revolt/modal";
 import { useVoice } from "@revolt/rtc";
 import { Dialog } from "@revolt/ui";
 
@@ -25,8 +26,16 @@ export function MicCheckGate() {
           { text: "Entrar na chamada", onClick: () => voice.finishMicCheck(true) },
         ]}
       >
+        <CloseOnEscape />
         <MicCompare />
       </Dialog>
     </Show>
   );
+}
+
+/** Esc closes the test, while it is on screen */
+function CloseOnEscape() {
+  const voice = useVoice();
+  onEscape(() => voice.finishMicCheck(false));
+  return null;
 }

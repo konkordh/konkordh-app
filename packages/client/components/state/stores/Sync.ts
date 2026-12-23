@@ -69,6 +69,9 @@ const remoteKey = (key: SynchronisedStores) => REMOTE_KEYS[key] ?? key;
 const localKey = (remote: string) =>
   STORE_KEYS.find((key) => remoteKey(key) === remote);
 
+/** Konkord: a save that failed is sent again this long after */
+export const SAVE_AGAIN_MS = 30_000;
+
 /** a plain copy, apart from the store */
 const copy = (value: unknown) =>
   value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -294,7 +297,21 @@ export class Sync extends AbstractStore<"sync", TypeSynchronisation> {
     if (keys.includes("theme")) desktopLog("theme sent to the account");
 
     // send data to the server
-    await client.api.post("/sync/settings/set", payload);
+    const connection = this.#connection;
+    try {
+      await client.api.post("/sync/settings/set", payload);
+    } catch (error) {
+      // Konkord: refused or lost with the connection up, the change stayed
+      // only on this device: it goes back to the queue in a while. (Changed
+      // again since, or a newer one came from the account: that one counts.
+      // Connected again since: initialSync compares both)
+      console.warn("[konkord] settings not saved", error);
+      setTimeout(() => {
+        if (connection !== this.#connection) return;
+        for (const key of keys)
+          if (this.ts(key) === ts) this.#syncQueue.add(key);
+      }, SAVE_AGAIN_MS);
+    }
   }
 
   /**

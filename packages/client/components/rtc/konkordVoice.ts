@@ -257,6 +257,12 @@ const TOKEN_TRIES = 3;
 const TOKEN_MAX_WAIT_MS = 5_000;
 /** Konkord: pause before asking again after a 502 that told no wait */
 const TOKEN_HICCUP_WAIT_MS = 1_500;
+/**
+ * Konkord: pause before asking again when our server says "too many
+ * requests" (moved between calls over and over): it is up, going to Stoat's
+ * voice server would only take the person away from the others
+ */
+const TOKEN_LIMITED_WAIT_MS = 4_000;
 const REQUEST_TIMEOUT_MS = 5000;
 
 /** Konkord: see answersNow */
@@ -1988,10 +1994,11 @@ class KonkordVoiceGateway {
     let response = await ask();
     for (
       let attempt = 1;
-      response.status === 502 && attempt < TOKEN_TRIES;
+      (response.status === 502 || response.status === 429) &&
+      attempt < TOKEN_TRIES;
       attempt++
     ) {
-      const wait = // (a 502 is never read again below)
+      const wait = // (neither is read again below)
         (
           (await response.json().catch(() => undefined)) as
             | { retryAfter?: unknown }
@@ -2001,11 +2008,13 @@ class KonkordVoiceGateway {
       // once more after a short pause before the call goes to Stoat's voice
       // server
       const pause =
-        wait === undefined && attempt === 1
-          ? TOKEN_HICCUP_WAIT_MS
-          : typeof wait === "number" && wait >= 0 && wait <= TOKEN_MAX_WAIT_MS
-            ? wait + 150
-            : undefined;
+        wait === undefined && response.status === 429
+          ? TOKEN_LIMITED_WAIT_MS
+          : wait === undefined && attempt === 1
+            ? TOKEN_HICCUP_WAIT_MS
+            : typeof wait === "number" && wait >= 0 && wait <= TOKEN_MAX_WAIT_MS
+              ? wait + 150
+              : undefined;
       if (pause === undefined) break;
       await new Promise((done) => setTimeout(done, pause));
       // (the account changed meanwhile: not asked for the other one)

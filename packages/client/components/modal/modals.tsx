@@ -52,6 +52,7 @@ import { OnboardingModal } from "./modals/Onboarding";
 import { PinMessageModal } from "./modals/PinMessage";
 import { PolicyChangeModal } from "./modals/PolicyChange";
 import { QuickSwitchModal } from "./modals/QuickSwitch";
+import { ConfirmActionModal } from "./modals/ConfirmAction";
 import { RemoveMemberModal } from "./modals/RemoveMember";
 import { RemoveTimeoutModal } from "./modals/RemoveTimeout";
 import { RenameSessionModal } from "./modals/RenameSession";
@@ -199,6 +200,8 @@ export function RenderModal(props: ActiveModal & { onClose: () => void }) {
       return <EditCategoryModal {...modalProps} />;
     case "edit_server_folder":
       return <EditServerFolderModal {...modalProps} />;
+    case "confirm_action":
+      return <ConfirmActionModal {...modalProps} />;
     case "remove_member":
       return <RemoveMemberModal {...modalProps} />;
     case "pin_message":

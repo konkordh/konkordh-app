@@ -1,4 +1,4 @@
-import { Trans } from "@lingui/solid/macro";
+import { Trans, useLingui } from "@lingui/solid/macro";
 import { useClient } from "@revolt/client";
 // (not "@revolt/rtc": that index reaches back into the app, and the build
 // then reads a value before it exists)
@@ -167,7 +167,8 @@ export function UserContextMenu(props: {
   const state = useState();
   const client = useClient();
   const navigate = useNavigate();
-  const { openModal, modals } = useModals();
+  const { openModal, showError, modals } = useModals();
+  const { t } = useLingui();
 
   // server context
   const params = useSmartParams();
@@ -176,7 +177,10 @@ export function UserContextMenu(props: {
    * Open direct message channel
    */
   function openDm() {
-    props.user.openDM().then((channel) => navigate(channel.path));
+    props.user
+      .openDM()
+      .then((channel) => navigate(channel.path))
+      .catch(showError);
     props.onClose?.();
   }
 
@@ -314,28 +318,47 @@ export function UserContextMenu(props: {
    * Add friend
    */
   function addFriend() {
-    props.user.addFriend();
+    props.user.addFriend().catch(showError);
   }
 
   /**
    * Remove friend
    */
   function removeFriend() {
-    props.user.removeFriend();
+    props.user.removeFriend().catch(showError);
   }
 
   /**
    * Block user
    */
   function blockUser() {
-    props.user.blockUser();
+    const user = props.user;
+    openModal({
+      type: "confirm_action",
+      title: t`Block user`,
+      user,
+      action: () => user.blockUser(),
+    });
+  }
+
+  /**
+   * Konkord: end a friendship, asking first (a request is refused at once)
+   */
+  function unfriend() {
+    const user = props.user;
+    openModal({
+      type: "confirm_action",
+      title: t`Remove friend`,
+      user,
+      action: () => user.removeFriend(),
+    });
   }
 
   /**
    * Unblock user
    */
   function unblockUser() {
-    props.user.unblockUser();
+    props.user.unblockUser().catch(showError);
   }
 
   /**
@@ -798,7 +821,7 @@ export function UserContextMenu(props: {
                 <Symbol size={16}>person_remove</Symbol>
               </IconSlot>
             }
-            onClick={removeFriend}
+            onClick={unfriend}
             destructive
           >
             <Trans>Remove friend</Trans>

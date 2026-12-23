@@ -9,7 +9,7 @@ import { useKonkordRoom, useStreamPictures, useVoice } from "@revolt/rtc";
 import { shownThumbnails } from "@revolt/rtc/hiddenVideo";
 import { isPerson } from "@revolt/rtc/robots";
 import { useState } from "@revolt/state";
-import { Avatar, Ripple, Text, typography } from "@revolt/ui/components/design";
+import { Avatar, Button, typography } from "@revolt/ui/components/design";
 import { Symbol } from "@revolt/ui/components/utils/Symbol";
 import { css } from "styled-system/css";
 
@@ -69,7 +69,6 @@ export function VoiceCallCardPreview(props: { channel: Channel }) {
 
   return (
     <Preview onClick={() => voice.connect(props.channel)}>
-      <Ripple />
       <Avatars>
         <For each={users()} fallback={<Symbol size={24}>voice_chat</Symbol>}>
           {(user) => (
@@ -77,14 +76,18 @@ export function VoiceCallCardPreview(props: { channel: Channel }) {
           )}
         </For>
       </Avatars>
-      <Text class="title" size="large">
-        <Show
-          when={voice.state() === "READY"}
-          fallback={<Trans>Switch to this voice channel</Trans>}
-        >
-          <Trans>Join the voice channel</Trans>
-        </Show>
-      </Text>
+      {/* Konkord: a real button (it read as a title); its press doesn't reach
+          the card's own click, so it joins once */}
+      <div class={css({ alignSelf: "flex-start" })}>
+        <Button onPress={() => voice.connect(props.channel)}>
+          <Show
+            when={voice.state() === "READY"}
+            fallback={<Trans>Switch to this voice channel</Trans>}
+          >
+            <Trans>Join the voice channel</Trans>
+          </Show>
+        </Button>
+      </div>
       <p class={css(typography.raw({ class: "body" }), LineClampText)}>
         {subtext()}
       </p>
@@ -106,7 +109,6 @@ export function VoiceCallCardPreview(props: { channel: Channel }) {
 
 const Preview = styled("div", {
   base: {
-    position: "relative", // <Ripple />
     borderRadius: "var(--borderRadius-lg)",
 
     minHeight: "118px",

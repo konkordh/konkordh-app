@@ -1,7 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import { useMediaDeviceSelect } from "solid-livekit-components";
 
-import { Trans } from "@lingui/solid/macro";
+import { Trans, useLingui } from "@lingui/solid/macro";
 
 import { useSound } from "@revolt/client";
 import { useInstance } from "@revolt/instance";
@@ -51,6 +51,7 @@ export function SelectInput(props: {
   /** Konkord: called after the device changed */
   onChange?: (id: string) => void;
 }) {
+  const { t } = useLingui();
   const state = useState();
   const sound = useSound();
   const media = createMemo(() => useMediaDeviceSelect({ kind: props.kind }));
@@ -105,7 +106,7 @@ export function SelectInput(props: {
 
     //Ensure default is at top
     let d = devs.find((d) => d.deviceId === "default");
-    opts.default = { title: d?.label ?? "Default" };
+    opts.default = { title: d?.label || t`Default` };
 
     for (d of devs)
       if (d.deviceId !== "default") opts[d.deviceId] = { title: d.label };
@@ -150,8 +151,10 @@ function VolumeSliders() {
 
   return (
     <Column>
+      {/* Konkord: the sliders go to 300%, so the number says where 100% is */}
       <Text class="label">
         <Trans>Input Volume</Trans>
+        {` · ${Math.round(state.voice.inputVolume * 100)}%`}
       </Text>
       <Slider
         min={0}
@@ -165,6 +168,7 @@ function VolumeSliders() {
       />
       <Text class="label">
         <Trans>Output Volume</Trans>
+        {` · ${Math.round(state.voice.outputVolume * 100)}%`}
       </Text>
       <Slider
         min={0}

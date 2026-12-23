@@ -404,6 +404,8 @@ function ServerInfo(
     canManageServer: boolean;
   },
 ) {
+  const { t } = useLingui();
+
   return (
     <Row align grow minWidth={0}>
       <ServerBadge flags={props.server.flags} />
@@ -418,6 +420,7 @@ function ServerInfo(
           width="narrow"
           variant={props.server.banner ? "_header" : "standard"}
           onPress={props.openServerSettings}
+          aria-label={t`Open server settings`}
         >
           <Symbol size={24} fill>
             settings
@@ -439,6 +442,9 @@ const ServerName = styled("a", {
     overflow: "hidden",
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
+
+    cursor: "pointer",
+    "&:hover": { textDecoration: "underline" },
   },
 });
 

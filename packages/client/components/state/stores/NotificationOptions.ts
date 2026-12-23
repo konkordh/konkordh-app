@@ -235,7 +235,9 @@ export class NotificationOptions extends AbstractSyncedStore<
    * @param state State
    */
   setServerMute(server: Server, state: MuteState | undefined) {
-    this.set("server_mutes", server.id, state);
+    // Konkord: the date is always said: {} merged into a timed mute that ran
+    // out kept its old date, and nothing was muted
+    this.set("server_mutes", server.id, state && { until: state.until });
   }
 
   /**
@@ -262,7 +264,8 @@ export class NotificationOptions extends AbstractSyncedStore<
    * @param state State
    */
   setChannelMute(channel: Channel, state: MuteState | undefined) {
-    this.set("channel_mutes", channel.id, state);
+    // (see setServerMute)
+    this.set("channel_mutes", channel.id, state && { until: state.until });
   }
 
   /**

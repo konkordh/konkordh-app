@@ -439,9 +439,13 @@ const Divider = styled("div", {
  */
 const descriptionLink = css({
   minWidth: 0,
+  cursor: "pointer",
+  "&:hover": { textDecoration: "underline" },
 });
 
 const mobileOverflow = css({
+  cursor: "pointer",
+  "&:hover": { textDecoration: "underline" },
   _phone: {
     overflow: "hidden",
     textOverflow: "ellipsis",

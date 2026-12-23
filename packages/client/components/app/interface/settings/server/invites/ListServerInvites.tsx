@@ -90,6 +90,13 @@ export function ListServerInvites(props: { server: Server }) {
                   page * itemsPerPage,
                   page * itemsPerPage + itemsPerPage,
                 )}
+                fallback={
+                  <DataTable.Row>
+                    <DataTable.Cell colspan={3}>
+                      <Trans>Nothing found.</Trans>
+                    </DataTable.Cell>
+                  </DataTable.Row>
+                }
               >
                 {(item) => (
                   <DataTable.Row>
@@ -130,14 +137,20 @@ export function ListServerInvites(props: { server: Server }) {
                     <DataTable.Cell width="40px">
                       <Button
                         size="icon"
-                        variant="_error"
+                        variant="text"
                         use:floating={{
                           tooltip: {
                             placement: "bottom",
                             content: t`Delete Invite`,
                           },
                         }}
-                        onPress={() => deleteInvite(item)}
+                        onPress={() =>
+                          openModal({
+                            type: "confirm_action",
+                            title: t`Delete Invite`,
+                            action: () => deleteInvite(item),
+                          })
+                        }
                       >
                         <Symbol>delete</Symbol>
                       </Button>

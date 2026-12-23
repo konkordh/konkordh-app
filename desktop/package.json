@@ -1,7 +1,7 @@
 {
   "name": "konkord-desktop",
   "productName": "Konkord",
-  "version": "0.3.34",
+  "version": "0.3.35",
   "main": ".vite/build/main.js",
   "scripts": {
     "start": "electron-forge start -- --no-sandbox",

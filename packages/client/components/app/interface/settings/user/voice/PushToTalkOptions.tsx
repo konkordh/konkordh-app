@@ -147,7 +147,8 @@ export function PushToTalkOptions() {
           </CategoryButton>
         </Show>
       </CategoryButton.Group>
-      <Show when={!voice.pushToTalk}>
+      {/* Konkord: push to mute only in the desktop app (Voice.pushToMuteHere) */}
+      <Show when={!voice.pushToTalk && window.native?.setPushToTalkKey}>
         <CategoryButton.Group>
           <CategoryButton
             icon="blank"

@@ -298,6 +298,19 @@ export function defaultNoiseSuppression(): NoiseSuppresionState {
   return "enhanced";
 }
 
+/**
+ * Konkord: push to mute is for talking in a game's voice chat, with the game
+ * in front: only the desktop app hears the key then. A browser only hears it
+ * with its own tab in front, so there it is off (and hidden in the settings),
+ * whatever was saved
+ */
+export function pushToMuteHere(
+  saved: boolean,
+  native?: { setPushToTalkKey?: unknown },
+) {
+  return saved && !!native?.setPushToTalkKey;
+}
+
 /** Konkord: where this device kept the choices per person before */
 const LEGACY_FIELDS = [
   "userVolumes",
@@ -1114,7 +1127,7 @@ export class Voice extends AbstractStore<"voice", TypeVoice> {
   }
 
   get pushToMute(): boolean {
-    return this.get().pushToMute;
+    return pushToMuteHere(this.get().pushToMute, globalThis.window?.native);
   }
 
   get pushToMuteKey(): string | undefined {

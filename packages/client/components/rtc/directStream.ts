@@ -151,6 +151,14 @@ export type DirectStatus = "connecting" | "full" | "failed" | "off";
 const CONNECT_TIMEOUT_MS = 8000;
 
 /**
+ * Konkord: the first try, not connected this
+ * long after the offer, starts over. Between good networks it now and then
+ * hangs until the time is up, and the next one connects in under 2 s; of some
+ * 540 first tries that worked in December, 8 took over 5 s
+ */
+const FIRST_TRY_MS = 4500;
+
+/**
  * Konkord: connected by then but no picture yet: this much longer before
  * starting over. Most failed asks connected and the picture came a
  * little after 8 s; starting over only repeated the wait
@@ -615,6 +623,8 @@ type Outgoing = {
 };
 
 type Incoming = {
+  /** Konkord: a first try that hung on a link known to work (FIRST_TRY_MS) */
+  hung?: boolean;
   sid: string;
   identity: string;
   pc: RTCPeerConnection;
@@ -958,7 +968,7 @@ export class DirectStreams {
   /** Konkord: the smaller second encode (see smallerEncode) and its numbers */
   #sharedSmall?: SharedEncoder;
   #smallStats?: SharedStats;
-  /** Konkord: it failed, or the computer couldn't keep up: not again */
+  /** Konkord: it failed, or the computer couldn't keep up: not again this stream */
   #smallOff = false;
   /** Konkord: when it started, and readings in a row losing frames */
   #smallSince = 0;
@@ -1810,6 +1820,11 @@ export class DirectStreams {
       this.#waiting.clear();
       this.#offeredAt.clear();
       this.#toldPlace.clear();
+      // Konkord: the next stream is another source: its encoders are tried again
+      // (before the places: #hardwareMax counts on it)
+      this.#sharedBroken = false;
+      this.#sharedTaken = [];
+      this.#smallOff = false;
       this.#cap = this.#hardwareMax();
       this.#pressure = 0;
       // Konkord: the next stream starts at what is picked, not lowered by a bad
@@ -3599,6 +3614,16 @@ export class DirectStreams {
         sdp: withoutCandidates(message.sdp),
       });
       entry.remoteSet = true;
+      if (!entry.offerAt && !entry.attempt && !this.#serverFallback())
+        entry.timers.push(
+          setTimeout(() => {
+            if (entry.connected) return;
+            // (the test before Watch connected: so will the next try, and
+            // nothing is asked through Stoat yet)
+            entry.hung = this.#probes?.result(identity) === "ok";
+            this.#dropIncoming(identity, entry.sid, true);
+          }, FIRST_TRY_MS),
+        );
       entry.offerAt ??= Date.now();
       for (const candidate of entry.queued.splice(0))
         await entry.pc.addIceCandidate(candidate).catch(() => {});
@@ -4020,7 +4045,9 @@ export class DirectStreams {
       // (or the third time): a picture that was late just says connecting
       this.#setWhy(
         identity,
-        stage === "ice" || entry.attempt >= 2 ? "failed" : "connecting",
+        (stage === "ice" && !entry.hung) || entry.attempt >= 2
+          ? "failed"
+          : "connecting",
       );
       this.#scheduleRetry(
         identity,

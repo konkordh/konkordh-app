@@ -289,8 +289,11 @@ export const BannerStack = styled("div", {
     position: "fixed",
     top: "56px",
     left: "50%",
+    // below the update notice (ForceUpdate.tsx), which sits in the same place
+    "#floating:has([data-update-notice]) &": { top: "120px" },
     transform: "translateX(-50%)",
-    zIndex: 1000,
+    // above Settings (100), below dialogs (998)
+    zIndex: 990,
     maxWidth: "calc(100vw - 32px)",
     display: "flex",
     flexDirection: "column",

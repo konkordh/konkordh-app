@@ -14,12 +14,12 @@ import {
   Column,
   Form2,
   MenuItem,
-  Row,
   Text,
 } from "@revolt/ui";
 
 import { cropProcess } from "@revolt/modal/modals/CropProcess";
 import { ChannelSettingsProps } from "../ChannelSettings";
+import { saveBar, saveNote } from "../user/profile/UserProfileEditor";
 
 /**
  * Channel overview
@@ -160,7 +160,16 @@ export default function ChannelOverview(props: ChannelSettingsProps) {
               <MenuItem value="21600">{duration({ hours: 6 })}</MenuItem>
             </Form2.Select>
           </Show>
-          <Row>
+          {/* Konkord: in sight while something is unsaved, like the profile's */}
+          <div
+            class={saveBar}
+            data-unsaved={editGroup.isDirty ? "" : undefined}
+          >
+            <Show when={editGroup.isDirty}>
+              <span class={saveNote}>
+                {editGroup.isPending ? "Salvando…" : "Ainda não salvo"}
+              </span>
+            </Show>
             <Form2.Reset group={editGroup} onReset={onReset} />
             <Form2.Submit group={editGroup} requireDirty>
               <Trans>Save</Trans>
@@ -168,7 +177,7 @@ export default function ChannelOverview(props: ChannelSettingsProps) {
             <Show when={editGroup.isPending}>
               <CircularProgress />
             </Show>
-          </Row>
+          </div>
         </Column>
       </form>
       <Column>

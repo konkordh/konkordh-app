@@ -330,7 +330,7 @@ export function Vip() {
             Esperando o pagamento na página do Mercado Pago.
             <Show when={payLink()}>
               {" "}
-              <a href={payLink()} target="_blank" rel="noreferrer">
+              <a class={link} href={payLink()} target="_blank" rel="noreferrer">
                 A página não abriu? Clique aqui para pagar.
               </a>
             </Show>
@@ -341,6 +341,7 @@ export function Vip() {
           seu cartão ou banco. Mudou de ideia? Peça o reembolso em até 7 dias,
           em Suas compras. Depois de 2 reembolsos, a conta não compra mais.{" "}
           <a
+            class={link}
             href="https://konkordh.com/termos-vip.html"
             target="_blank"
             rel="noreferrer"
@@ -397,6 +398,7 @@ export function Vip() {
             fallback={
               <Text size="small">
                 <a
+                  class={link}
                   href="#"
                   onClick={(event) => {
                     event.preventDefault();
@@ -475,6 +477,12 @@ export function Vip() {
     </Column>
   );
 }
+
+/** Konkord: a link that looks like one */
+const link = css({
+  color: "var(--md-sys-color-primary)",
+  _hover: { textDecoration: "underline" },
+});
 
 /** Konkord: the amount, big and plain */
 const supportBox = css({

@@ -323,12 +323,10 @@ export type Modals =
       channel: Channel;
     }
   | {
-      type: "unfriend_user";
-      user: User;
-    }
-  | {
-      type: "block_user";
-      user: User;
+      type: "confirm_action";
+      title: string;
+      user?: User;
+      action: () => Promise<unknown>;
     }
   | {
       type: "import_theme";

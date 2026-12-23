@@ -3,6 +3,7 @@ import { For, Show, Suspense, createSignal, onCleanup } from "solid-js";
 import { Trans } from "@lingui/solid/macro";
 import { API, Channel } from "@stoat/lib";
 import { useQuery } from "@tanstack/solid-query";
+import { css } from "styled-system/css";
 
 import { Message } from "@revolt/app";
 import { useMessageCache } from "@revolt/app/interface/channels/text/MessageCache";
@@ -69,7 +70,23 @@ export function TextSearchSidebar(props: {
         </Row>
       </Show>
       <Suspense fallback={<CircularProgress />}>
-        <For each={query.data}>
+        <For
+          each={query.data}
+          fallback={
+            // Konkord: the panel was left blank with nothing found
+            <Show when={query.isSuccess}>
+              <p
+                class={css({
+                  textAlign: "center",
+                  padding: "24px",
+                  color: "var(--md-sys-color-on-surface-variant)",
+                })}
+              >
+                <Trans>No results</Trans>
+              </p>
+            </Show>
+          }
+        >
           {(message) => (
             <a href={message.path}>
               <Message message={message} isLink />

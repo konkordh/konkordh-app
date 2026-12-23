@@ -1,6 +1,7 @@
 // Konkord: livekit adjustments, applied before any track exists
 import { installAndroidScreen } from "./androidScreen";
 import { evenWindowCapture } from "./evenFrames";
+import { keepScreen } from "./screenBack";
 import "./livekitTweaks";
 import { getVirtmic } from "./virtualMic";
 
@@ -65,6 +66,8 @@ if (originalMediaCall) {
     // Konkord: a window captured in the desktop app goes out with even
     // frames (an odd one took the page down, see evenFrames.ts)
     evenWindowCapture(stream);
+    // Konkord: a screen whose capture Windows ends is captured again
+    keepScreen(stream);
 
     // (awaited: the desktop app answers with a promise, which counted as
     // "yes" on every system; Stoat's #1773 does the same)

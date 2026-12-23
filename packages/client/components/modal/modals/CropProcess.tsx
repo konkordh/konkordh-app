@@ -2,6 +2,7 @@ import { type JSX, createSignal, onCleanup, Show } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
 
+import { onEscape } from "..";
 import { videoProcess } from "./VideoProcess";
 import { BannerPreview } from "./decorate/BannerPreview";
 import { DecoratePanel } from "./decorate/Decorate";
@@ -126,6 +127,16 @@ export function cropProcess(options: CropProcessOptions) {
       URL.revokeObjectURL(objectUrl);
     });
 
+    /** Konkord: from the decoration step back to the crop */
+    const back = () => {
+      closeSource(cropped()?.source);
+      setCropped(null);
+    };
+    // (while the picture is being made there is no step back: it is given up)
+    onEscape(() =>
+      cropped() && !options.start && !busy() ? back() : finish(null),
+    );
+
     /**
      * Konkord: an animated GIF/WebP keeps every frame (a canvas can only
      * save one): cropped frame by frame, then made into a GIF here or after
@@ -227,9 +238,9 @@ export function cropProcess(options: CropProcessOptions) {
                   ? { text: <Trans>Cancel</Trans> }
                   : {
                       text: "Voltar",
+                      isDisabled: busy(),
                       onClick: () => {
-                        closeSource(cropped()?.source);
-                        setCropped(null);
+                        back();
                         return false;
                       },
                     },

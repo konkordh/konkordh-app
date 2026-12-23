@@ -246,9 +246,13 @@ export function TextChannel(props: ChannelPageProps) {
             // acknowledge the message
             props.channel.ack();
           } else if (!lastId()) {
-            // otherwise mark just below the latest message as the last
-            // read location (taking away one second from the seed)
-            setLastId(ulid(decodeTime(props.channel.lastMessageId!) - 1));
+            // otherwise mark the last one read (several may have come at once,
+            // after a reconnection), or just below the latest message (taking
+            // away one millisecond from the seed)
+            setLastId(
+              (client().channelUnreads.get(id)?.lastMessageId as string) ??
+                ulid(decodeTime(props.channel.lastMessageId!) - 1),
+            );
           }
         }
       },

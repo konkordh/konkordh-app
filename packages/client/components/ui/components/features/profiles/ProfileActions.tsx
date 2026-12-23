@@ -1,6 +1,6 @@
 import { JSX, Show, createResource } from "solid-js";
 
-import { Trans } from "@lingui/solid/macro";
+import { Trans, useLingui } from "@lingui/solid/macro";
 import { useNavigate } from "@solidjs/router";
 import { PublicBot, ServerMember, User } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
@@ -25,6 +25,7 @@ export function ProfileActions(props: {
   const navigate = useNavigate();
   const client = useClient();
   const { openModal } = useModals();
+  const { t } = useLingui();
 
   const [publicBot] = createResource(
     () => props.user.bot && props.user.id,
@@ -73,7 +74,10 @@ export function ProfileActions(props: {
             <Trans>Accept</Trans>
           </Label>
         </Button>
-        <IconButton onPress={() => props.user.removeFriend()}>
+        <IconButton
+          aria-label={t`Reject friend request`}
+          onPress={() => props.user.removeFriend()}
+        >
           <Symbol fill>cancel</Symbol>
         </IconButton>
       </Show>
@@ -114,6 +118,7 @@ export function ProfileActions(props: {
       </Show>
 
       <IconButton
+        aria-label={t`More`}
         use:floating={{
           contextMenu: () => (
             <UserContextMenu

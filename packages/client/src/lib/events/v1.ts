@@ -289,6 +289,24 @@ type ReadyData = {
 };
 
 /**
+ * Konkord: a channel's last message, never back to an older one (Stoat's own
+ * can lag behind what came here)
+ */
+function moveLastMessage(
+  client: Client,
+  channelId: string,
+  messageId?: string | null,
+) {
+  const channel = client.channels.get(channelId);
+  if (channel && messageId && messageId > (channel.lastMessageId ?? ""))
+    client.channels.updateUnderlyingObject(
+      channelId,
+      "lastMessageId",
+      messageId,
+    );
+}
+
+/**
  * Handle an event for the Client
  * @param client Client
  * @param event Event
@@ -317,6 +335,12 @@ export async function handleEvent(
         if (event.users) {
           for (const user of event.users) {
             const u = client.users.getOrCreate(user._id, user);
+            // Konkord: someone already here (the app connected again) may
+            // have come or gone meanwhile
+            client.users.updateUnderlyingObject(user._id, {
+              online: !!user.online,
+              status: user.status ?? undefined,
+            });
 
             if (u.relationship === "User") {
               client.user = u;
@@ -326,7 +350,17 @@ export async function handleEvent(
 
         if (event.servers) {
           for (const server of event.servers) {
-            client.servers.getOrCreate(server._id, server);
+            const { channelIds } = client.servers.getOrCreate(
+              server._id,
+              server,
+            );
+            // Konkord: channels made or deleted while disconnected
+            if ([...channelIds].join() !== server.channels.join())
+              client.servers.updateUnderlyingObject(
+                server._id,
+                "channelIds",
+                new ReactiveSet(server.channels),
+              );
           }
         }
 
@@ -378,6 +412,15 @@ export async function handleEvent(
         )
           return;
       }
+
+      // Konkord: what was written while disconnected is unread (after the
+      // read marks: a channel read on another device would show as unread
+      // until they came)
+      batch(() => {
+        for (const channel of event.channels ?? [])
+          if ("last_message_id" in channel)
+            moveLastMessage(client, channel._id, channel.last_message_id);
+      });
 
       setReady(true);
       client.emit("ready");
@@ -442,6 +485,9 @@ export async function handleEvent(
             unread.messageMentionIds.add(event._id);
           }
         });
+      } else {
+        // Konkord: already here (the answer to our own send came first)
+        moveLastMessage(client, event.channel, event._id);
       }
       break;
     }

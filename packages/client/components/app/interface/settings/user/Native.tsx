@@ -36,6 +36,7 @@ declare global {
             idx: number;
             name: string;
             isFullScreen: boolean;
+            displayId?: string;
             image?: string;
             /** Konkord: preview of the screen / window (desktop 0.1.4+) */
             thumbnail?: string;

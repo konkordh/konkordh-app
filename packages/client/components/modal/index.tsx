@@ -4,6 +4,8 @@ import {
   Show,
   batch,
   createContext,
+  onCleanup,
+  untrack,
   useContext,
 } from "solid-js";
 import { SetStoreFunction, createStore } from "solid-js/store";
@@ -11,7 +13,7 @@ import { SetStoreFunction, createStore } from "solid-js/store";
 import type { MFA, MFATicket } from "@stoat/lib";
 
 import { Keybind, KeybindAction } from "@revolt/keybinds";
-import { dismissFloatingElements } from "@revolt/ui";
+import { dismissFloatingElements, floatingOpen } from "@revolt/ui";
 
 import { RenderModal } from "./modals";
 import { Modals } from "./types";
@@ -86,7 +88,7 @@ export class ModalController {
     const modal = [...this.modals].reverse().find((modal) => modal.show);
 
     if (modal) {
-      this.remove(modal.id);
+      this.#cancel(modal);
     }
   };
 
@@ -96,10 +98,26 @@ export class ModalController {
   closeAll = () => {
     batch(() => {
       for (const modal of this.modals) {
-        this.remove(modal.id);
+        if (modal.show) this.#cancel(modal);
       }
     });
   };
+
+  /**
+   * Konkord: closed from outside (Esc, back button): the window's own Cancel
+   * doesn't run, so whoever waits for its answer is told here (sharing the
+   * screen and logging in stayed stuck)
+   */
+  #cancel({ id, props }: ActiveModal) {
+    if (
+      props.type === "screen_share_picker" ||
+      props.type === "screen_share_settings"
+    )
+      props.onCancel();
+    else if (props.type === "mfa_flow" || props.type === "mfa_enable_totp")
+      props.callback();
+    this.remove(id);
+  }
 
   /**
    * Close modal by id
@@ -231,6 +249,27 @@ export function ModalContext(props: { children: JSXElement }) {
  */
 export function useModals() {
   return useContext(ModalControllerContext);
+}
+
+/**
+ * Konkord: Esc for what opens outside the controller (photo crop, emoji
+ * picker), while the caller is mounted: closes that and nothing under it. A
+ * window or menu opened over it goes first
+ */
+export function onEscape(close: () => void) {
+  const { modals } = useModals();
+  const top = () => [...modals].reverse().find((modal) => modal.show)?.id;
+  const under = untrack(top);
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.isComposing) return;
+    if (top() !== under || floatingOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) close();
+  };
+  window.addEventListener("keydown", onKey, true);
+  onCleanup(() => window.removeEventListener("keydown", onKey, true));
 }
 
 /**

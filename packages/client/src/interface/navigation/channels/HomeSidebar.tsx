@@ -7,7 +7,7 @@ import {
   splitProps,
 } from "solid-js";
 
-import { Trans, useLingui } from "@lingui/solid/macro";
+import { Plural, Trans, useLingui } from "@lingui/solid/macro";
 import { VirtualContainer } from "@minht11/solid-virtual-container";
 import { Channel } from "@stoat/lib";
 import { css } from "styled-system/css";
@@ -459,13 +459,11 @@ function Entry(
               <TextWithEmoji content={local.channel.name!} />
             </OverflowingText>
             <span class={typography({ class: "_status" })}>
-              {/* <Plural
-                  value={local.channel.recipientIds.size}
-                  one="# Member"
-                  other="# Members"
-                /> */}
-              {local.channel.recipientIds.size}{" "}
-              {local.channel.recipientIds.size > 1 ? `Members` : "Member"}
+              <Plural
+                value={local.channel.recipientIds.size}
+                one="# member"
+                other="# members"
+              />
             </span>
           </Match>
           <Match when={local.channel.type === "DirectMessage"}>

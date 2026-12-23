@@ -82,6 +82,8 @@ export function Friends() {
       : users;
   };
 
+  const searching = () => !!query().trim();
+
   const tabs: { id: Page; label: () => string }[] = [
     { id: "online", label: () => t`Online` },
     { id: "all", label: () => t`All` },
@@ -138,26 +140,39 @@ export function Friends() {
               <Symbol>search</Symbol>
             </Search>
 
-            <Show when={page() === "online"}>
-              <People title={t`Online`} users={search(lists().online)} />
+            {/* Konkord: a search in the first tab finds offline friends too */}
+            <Show when={page() === "online" && !searching()}>
+              <People title={t`Online`} users={lists().online} />
             </Show>
-            <Show when={page() === "all"}>
-              <People title={t`All Friends`} users={search(lists().friends)} />
+            <Show
+              when={page() === "all" || (page() === "online" && searching())}
+            >
+              <People
+                title={t`All Friends`}
+                users={search(lists().friends)}
+                searching={searching()}
+              />
             </Show>
             <Show when={page() === "pending"}>
               <People
                 title={t`Received requests`}
                 users={search(lists().incoming)}
+                searching={searching()}
               />
               <Show when={lists().outgoing.length}>
                 <People
                   title={t`Sent requests`}
                   users={search(lists().outgoing)}
+                  searching={searching()}
                 />
               </Show>
             </Show>
             <Show when={page() === "blocked"}>
-              <People title={t`Blocked`} users={search(lists().blocked)} />
+              <People
+                title={t`Blocked`}
+                users={search(lists().blocked)}
+                searching={searching()}
+              />
             </Show>
           </Column>
 
@@ -173,7 +188,7 @@ export function Friends() {
 /**
  * List of users under a heading
  */
-function People(props: { users: User[]; title: string }) {
+function People(props: { users: User[]; title: string; searching?: boolean }) {
   return (
     <>
       <Subheader>
@@ -183,7 +198,12 @@ function People(props: { users: User[]; title: string }) {
         when={props.users.length}
         fallback={
           <Empty>
-            <Trans>Nobody here right now!</Trans>
+            <Show
+              when={props.searching}
+              fallback={<Trans>Nobody here right now!</Trans>}
+            >
+              <Trans>No results</Trans>
+            </Show>
           </Empty>
         }
       >
@@ -388,11 +408,14 @@ const Base = styled("div", {
     display: "flex",
     flexDirection: "column",
     minWidth: 0,
+    color: "var(--md-sys-color-on-surface)",
   },
 });
 
 const Dot = styled("span", {
   base: {
+    // (the tabs go to a line of their own there)
+    _phone: { display: "none" },
     width: "4px",
     height: "4px",
     flexShrink: 0,

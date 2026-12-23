@@ -602,8 +602,10 @@ export class Channel {
       { ...params },
     )) as APIMessage[];
 
-    return messages.map((message) =>
-      this.#collection.client.messages.getOrCreate(message._id, message),
+    return batch(() =>
+      messages.map((message) =>
+        this.#collection.client.messages.fromFetch(message),
+      ),
     );
   }
 
@@ -633,7 +635,7 @@ export class Channel {
 
     return batch(() => ({
       messages: data.messages.map((message) =>
-        this.#collection.client.messages.getOrCreate(message._id, message),
+        this.#collection.client.messages.fromFetch(message),
       ),
       users: data.users.map((user) =>
         this.#collection.client.users.getOrCreate(user._id, user),

@@ -30,6 +30,12 @@ export type SnackbarItem = {
   onAction?: () => void;
   onClose?: () => void;
   closeOnAction?: boolean;
+  /**
+   * Konkord: news of this moment, named by what it is about ("moved"): only
+   * the last one is kept, it goes ahead of the queue, and its time runs even
+   * with the window hidden (a game in front), instead of showing up later
+   */
+  latest?: string;
 };
 
 export type ShowSnackbarOptions = Omit<SnackbarItem, "id"> & {
@@ -70,8 +76,23 @@ export class SnackbarController {
 
     if (replaceActive) {
       this.setItems((items) => [item, ...items.slice(1)]);
+    } else if (item.latest) {
+      this.setItems((items) => [
+        item,
+        ...items.filter((other) => other.latest !== item.latest),
+      ]);
+      // (mdui only counts from the first frame drawn, and a hidden window
+      // draws none)
+      if (autoCloseDelay) setTimeout(() => this.dismiss(id), autoCloseDelay);
     } else {
-      this.setItems((items) => [...items, item]);
+      // Konkord: the same words again take the place of the ones there
+      this.setItems((items) =>
+        items.some((other) => other.message === item.message)
+          ? items.map((other) =>
+              other.message === item.message ? item : other,
+            )
+          : [...items, item],
+      );
     }
     return id;
   };

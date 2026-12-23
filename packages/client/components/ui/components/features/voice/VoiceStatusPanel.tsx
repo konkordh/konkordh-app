@@ -1,8 +1,8 @@
-import { useNavigate } from "@solidjs/router";
-import { Match, Show, Switch } from "solid-js";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { createEffect, Match, on, Show, Switch } from "solid-js";
 
 import { Trans, useLingui } from "@lingui/solid/macro";
-import { css } from "styled-system/css";
+import { css, cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
 import { useVoice } from "@revolt/rtc";
@@ -28,9 +28,34 @@ export function VoiceStatusPanel() {
   const voice = useVoice();
   const state = useState();
   const navigate = useNavigate();
+  const location = useLocation();
   const { t } = useLingui();
 
   useStatusPanelPresence();
+
+  // Konkord: in another group, the messages or the friends,
+  // nothing said a click on these lines goes back to the call: there they
+  // become a button that says so
+  const away = () => {
+    const path = voice.channel()?.path;
+    return !!path && !location.pathname.startsWith(path);
+  };
+
+  // Konkord: looking at the call and moved to another one (or moving), the
+  // page goes along; it stayed on the old call, empty, offering to join it
+  let lastPath: string | undefined;
+  createEffect(
+    on(
+      () => voice.channel()?.path,
+      (path) => {
+        // (between two calls there is a moment in none)
+        if (!path) return;
+        if (lastPath && lastPath !== path && location.pathname === lastPath)
+          navigate(path);
+        lastPath = path;
+      },
+    ),
+  );
 
   const openCall = () => {
     navigate(voice.channel()?.path ?? "");
@@ -44,32 +69,42 @@ export function VoiceStatusPanel() {
           <Card>
             <Row>
               <CallQualityBars />
-              <Info onClick={openCall}>
-                <Status connected={voice.state() === "CONNECTED"}>
-                  <Switch fallback={<Trans>Connecting…</Trans>}>
-                    <Match when={voice.state() === "CONNECTED"}>
-                      <Trans>Voice connected</Trans>
-                    </Match>
-                    <Match when={voice.state() === "RECONNECTING"}>
-                      <Trans>Reconnecting</Trans>
-                    </Match>
-                  </Switch>
-                </Status>
-                <span
-                  class={where}
-                  use:floating={{
-                    tooltip: {
-                      placement: "top",
-                      content: t`Return to voice channel`,
-                    },
-                  }}
-                >
-                  {channel().name}
-                  <Show when={channel().server?.name}>
-                    {(server) => <> / {server()}</>}
-                  </Show>
+              <button
+                type="button"
+                class={info({ away: away() })}
+                onClick={openCall}
+                use:floating={{
+                  tooltip: {
+                    placement: "top",
+                    content: t`Return to voice channel`,
+                  },
+                }}
+              >
+                <span class={lines}>
+                  <Status connected={voice.state() === "CONNECTED"}>
+                    <Switch fallback={<Trans>Connecting…</Trans>}>
+                      <Match when={voice.state() === "CONNECTED" && away()}>
+                        <Trans>Back to the call</Trans>
+                      </Match>
+                      <Match when={voice.state() === "CONNECTED"}>
+                        <Trans>Voice connected</Trans>
+                      </Match>
+                      <Match when={voice.state() === "RECONNECTING"}>
+                        <Trans>Reconnecting</Trans>
+                      </Match>
+                    </Switch>
+                  </Status>
+                  <span class={where}>
+                    {channel().name}
+                    <Show when={channel().server?.name}>
+                      {(server) => <> / {server()}</>}
+                    </Show>
+                  </span>
                 </span>
-              </Info>
+                <Show when={away()}>
+                  <Symbol size={20}>arrow_forward</Symbol>
+                </Show>
+              </button>
               <KonkordVoiceBadge
                 route={
                   voice.provider() === "konkord"
@@ -153,15 +188,55 @@ const Row = styled("div", {
   },
 });
 
-const Info = styled("div", {
+// Konkord: classes on plain elements, the tooltip directive doesn't run on
+// styled components
+const info = cva({
   base: {
     display: "flex",
-    flexDirection: "column",
+    alignItems: "center",
+    gap: "var(--gap-sm)",
     flexGrow: 1,
     minWidth: 0,
-    cursor: "pointer",
+    // (the lines stay where they were, the box grows around them)
+    margin: "-5px 0",
+    padding: "5px 8px",
+    borderRadius: "8px",
+    border: "1px solid transparent",
+    color: "inherit",
+    textAlign: "start",
     lineHeight: 1.2,
+    cursor: "pointer",
+    transition: "background 120ms ease-out, border-color 120ms ease-out",
+
+    "&:hover": {
+      background:
+        "color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent)",
+    },
+    "&:focus-visible": {
+      outline: "2px solid var(--md-sys-color-primary)",
+      outlineOffset: "1px",
+    },
   },
+  variants: {
+    away: {
+      true: {
+        background: "color-mix(in srgb, #3ecf8e 14%, transparent)",
+        borderColor: "color-mix(in srgb, #3ecf8e 40%, transparent)",
+
+        "& .material-symbols-outlined": { color: "#3ecf8e" },
+        "&:hover": {
+          background: "color-mix(in srgb, #3ecf8e 24%, transparent)",
+        },
+      },
+    },
+  },
+});
+
+const lines = css({
+  display: "flex",
+  flexDirection: "column",
+  flexGrow: 1,
+  minWidth: 0,
 });
 
 const Status = styled("span", {
@@ -177,16 +252,10 @@ const Status = styled("span", {
   },
 });
 
-// Konkord: a class on a plain span, the tooltip directive doesn't run on
-// styled components
 const where = css({
   fontSize: "12px",
   color: "var(--md-sys-color-on-surface-variant)",
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
-
-  "&:hover": {
-    textDecoration: "underline",
-  },
 });

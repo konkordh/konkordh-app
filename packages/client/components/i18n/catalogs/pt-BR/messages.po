@@ -3957,7 +3957,7 @@ msgstr "Pausado"
 
 #: src/interface/Friends.tsx
 msgid "Pending"
-msgstr "Pendente"
+msgstr "Pendentes"
 
 #: components/app/interface/settings/ChannelSettings.tsx
 msgid "Permissions"

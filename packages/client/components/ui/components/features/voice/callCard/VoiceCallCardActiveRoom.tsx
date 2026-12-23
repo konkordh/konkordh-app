@@ -251,11 +251,13 @@ function LayoutButtons() {
           </Show>
         </BadgeHolder>
       </Show>
-      {/* Konkord: in a Stoat group's call, its channel's messages hide from here */}
+      {/* Konkord: in a Stoat group's call, its channel's messages hide from here
+          (not in a group of ours fallen back to Stoat: no messages there) */}
       <Show
         when={
           voice.state() === "CONNECTED" &&
           voice.provider() !== "konkord" &&
+          !voice.onFallback() &&
           voice.channel()?.type === "TextChannel"
         }
       >

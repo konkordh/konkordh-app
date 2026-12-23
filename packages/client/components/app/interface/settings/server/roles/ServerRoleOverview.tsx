@@ -1,4 +1,4 @@
-import { onCleanup, onMount, Show } from "solid-js";
+import { Show } from "solid-js";
 
 import { Trans } from "@lingui/solid/macro";
 import { Server } from "@stoat/lib";
@@ -8,10 +8,10 @@ import { styled } from "styled-system/jsx";
 import { useModals } from "@revolt/modal";
 import {
   Avatar,
+  Button,
   CategoryButton,
   Column,
   Draggable,
-  Fab,
   Row,
   Symbol,
   Text,
@@ -25,7 +25,7 @@ import { useSettingsNavigation } from "../../Settings";
  * Menu to see all roles
  */
 export function ServerRoleOverview(props: { context: Server }) {
-  const { navigate, registerAction } = useSettingsNavigation();
+  const { navigate } = useSettingsNavigation();
   const { openModal, showError } = useModals();
 
   const change = useMutation(() => ({
@@ -43,22 +43,12 @@ export function ServerRoleOverview(props: { context: Server }) {
     });
   }
 
-  let unregisterAction: (() => void) | undefined;
-
-  onMount(() => {
-    unregisterAction = registerAction(() => (
-      <Fab variant="primary" onClick={createRole}>
-        <Symbol slot="icon" size={24}>
-          add
-        </Symbol>
-      </Fab>
-    ));
-  });
-
-  onCleanup(() => unregisterAction?.());
-
   return (
     <Column gap="lg">
+      {/* Konkord: a named button at the top, like the invites' */}
+      <Button group="standard" onPress={createRole}>
+        <Trans>Create Role</Trans>
+      </Button>
       <Column gap="sm">
         <Text class="label">
           <Trans>Server Roles</Trans>
@@ -67,12 +57,7 @@ export function ServerRoleOverview(props: { context: Server }) {
             <Trans>(changes are being saved…)</Trans>
           </Show>
         </Text>
-        <div
-          class={css({
-            marginTop: "var(--gap-sm)",
-            _tablet: { paddingBlockEnd: "80px" },
-          })}
-        >
+        <div class={css({ marginTop: "var(--gap-sm)" })}>
           <Draggable
             dragHandles
             items={props.context.orderedRoles}

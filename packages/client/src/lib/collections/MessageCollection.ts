@@ -1,7 +1,11 @@
 import type { Message as APIMessage } from "stoat-api";
 
 import { Message } from "../classes/Message.js";
-import type { HydratedMessage } from "../hydration/message.js";
+import { MessageEmbed } from "../classes/MessageEmbed.js";
+import {
+  type HydratedMessage,
+  messageHydration,
+} from "../hydration/message.js";
 
 import { ClassCollection } from "./Collection.js";
 
@@ -44,6 +48,44 @@ export class MessageCollection extends ClassCollection<
       if (isNew) this.client.emit("messageCreate", instance);
       return instance;
     }
+  }
+
+  /**
+   * Konkord: a message just fetched. One already here takes what changed in
+   * it: edits, reactions, pins and link previews from while the app was
+   * disconnected never showed (only what changed is written: the rest of the
+   * list isn't drawn again)
+   * @param data Data
+   */
+  fromFetch(data: APIMessage): Message {
+    const id = data._id;
+    if (!this.has(id) || this.isPartial(id)) return this.getOrCreate(id, data);
+
+    const here = this.getUnderlyingObject(id);
+    if (
+      +(here.editedAt ?? 0) !== +new Date(data.edited ?? 0) ||
+      (here.embeds?.length ?? 0) !== (data.embeds?.length ?? 0) ||
+      !!here.pinned !== !!data.pinned
+    )
+      this.updateUnderlyingObject(id, {
+        content: data.content ?? undefined,
+        editedAt: data.edited ? new Date(data.edited) : undefined,
+        embeds: data.embeds?.map((embed) =>
+          MessageEmbed.from(this.client, embed),
+        ),
+        pinned: data.pinned ?? undefined,
+      });
+
+    const reactions = messageHydration.functions.reactions(
+      data as never,
+      this.client,
+    ) as HydratedMessage["reactions"];
+    const list = (of: HydratedMessage["reactions"]) =>
+      JSON.stringify([...of].map(([emoji, users]) => [emoji, [...users]]));
+    if (list(here.reactions) !== list(reactions))
+      this.updateUnderlyingObject(id, "reactions", reactions);
+
+    return this.get(id)!;
   }
 
   /**

@@ -22,6 +22,7 @@ import { cva } from "styled-system/css";
 import { styled } from "styled-system/jsx";
 
 import { useDevice } from "@revolt/common";
+import { onEscape } from "@revolt/modal";
 import { Button } from "@revolt/ui/components/design";
 import { Row } from "@revolt/ui/components/layout";
 
@@ -109,11 +110,13 @@ export function CompositionMediaPicker(props: Props) {
   const [show, setShow] = createSignal<Tab>();
   let altRef: HTMLDivElement | undefined;
 
-  // Konkord: while open, the Android back button closes it (closeMediaPicker)
+  // Konkord: while open, Esc and the Android back button (closeMediaPicker)
+  // close it
   createEffect(() => {
     if (!show()) return;
     const close = () => setShow(undefined);
     closeOpenPicker = close;
+    onEscape(close);
     onCleanup(() => {
       if (closeOpenPicker === close) closeOpenPicker = undefined;
     });

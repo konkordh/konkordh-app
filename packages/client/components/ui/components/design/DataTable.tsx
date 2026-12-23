@@ -41,10 +41,16 @@ export function DataTable(props: Props) {
     ),
   );
 
+  // Konkord: rounded up, or 13 to 23 items never reach their second page
   const lastPage = () =>
-    props.itemCount
-      ? Math.max(0, Math.floor(props.itemCount / itemsPerPage() - 1))
+    props.itemCount && itemsPerPage()
+      ? Math.ceil(props.itemCount / itemsPerPage()) - 1
       : 0;
+
+  // Konkord: the list got shorter (filtered, removed) than the page in view
+  createEffect(() => {
+    if (page() > lastPage()) setPage(lastPage());
+  });
 
   return (
     <Container>
@@ -61,7 +67,7 @@ export function DataTable(props: Props) {
         </Head>
         <tbody>
           {props.children(page(), itemsPerPage())}
-          <Show when={props.itemCount}>
+          <Show when={lastPage() > 0}>
             <TableRow>
               <Cell colspan={props.columns.length}>
                 <Pagination>

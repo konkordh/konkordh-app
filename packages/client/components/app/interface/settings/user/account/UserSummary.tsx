@@ -1,5 +1,6 @@
 import { Show } from "solid-js";
 
+import { useLingui } from "@lingui/solid/macro";
 import { User } from "@stoat/lib";
 import { styled } from "styled-system/jsx";
 
@@ -13,6 +14,7 @@ export function UserSummary(props: {
   onEdit?: () => void;
 }) {
   const dayjs = useTime();
+  const { t } = useLingui();
   const bannerStyle = () =>
     props.bannerUrl
       ? {
@@ -41,6 +43,7 @@ export function UserSummary(props: {
               <IconButton
                 variant="filled"
                 shape="square"
+                aria-label={t`Profile`}
                 onPress={props.onEdit}
               >
                 <Symbol>edit</Symbol>
@@ -128,7 +131,7 @@ const ProfileBadges = styled("div", {
     padding: "var(--gap-md)",
     borderRadius: "var(--borderRadius-md)",
 
-    fill: "var(--md-sys-color-on-secondary)",
+    color: "var(--md-sys-color-on-secondary)",
     background: "var(--md-sys-color-secondary)",
   },
 });

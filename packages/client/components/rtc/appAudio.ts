@@ -194,6 +194,8 @@ const PROGRAM_RETRY_MS = 30_000;
 const GENERAL_FAILURES = 3;
 const MAX_PC_RETRIES = 2;
 const PC_RETRY_MS = 3000;
+/** Konkord: tries again of a sound that couldn't be published, see #add */
+const MAX_PUBLISH_RETRIES = 2;
 
 /**
  * Konkord: pure: which programs' captures failed lately; several in a short
@@ -281,6 +283,7 @@ export class AppAudio {
   #wholePc = false;
   #failures = new ProgramFailures();
   #pcRetries = 0;
+  #publishRetries = 0;
 
   constructor(isOff: (key: string) => boolean) {
     this.#isOff = isOff;
@@ -358,6 +361,7 @@ export class AppAudio {
     this.#wholePc = false;
     this.#failures = new ProgramFailures();
     this.#pcRetries = 0;
+    this.#publishRetries = 0;
     this.#setMode(undefined);
     this.#setApps([]);
 
@@ -602,8 +606,16 @@ export class AppAudio {
         this.#captures.delete(program.pid);
       }
       await this.#release(capture);
+      // Konkord: a screen's programs are looked at again every 2 s; a window's
+      // sound, or the PC's, only here (a blip of the connection left the whole
+      // stream silent). Not for ever: out of tries, it leaves the menu too
+      if (gen !== this.#gen || this.#timer) return;
+      if (++this.#publishRetries > MAX_PUBLISH_RETRIES)
+        this.#programs.delete(program.pid);
+      else setTimeout(() => this.#enqueue(gen), PC_RETRY_MS);
       return;
     }
+    this.#publishRetries = 0;
 
     // stopped while publishing
     if (gen !== this.#gen || this.#captures.get(program.pid) !== capture) {

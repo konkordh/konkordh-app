@@ -68,7 +68,10 @@ export function CategoryButton(props: Props) {
         props.onClick?.();
       }}
     >
-      <Ripple />
+      {/* Konkord: only what can be clicked lights up */}
+      <Show when={props.onClick && !props.disabled && !props.ignoreClick}>
+        <Ripple />
+      </Show>
 
       <Show when={props.icon !== "blank"}>
         <IconWrapper
@@ -255,6 +258,11 @@ const Description = styled("span", {
     ...typography.raw({ class: "label" }),
 
     textWrap: "wrap",
+
+    // Konkord: a link in the text stands out from it
+    "& a": {
+      color: "var(--md-sys-color-primary)",
+    },
 
     "& a:hover": {
       textDecoration: "underline",

@@ -21,6 +21,7 @@ import {
   captureEndedEarly,
 } from "./gpuCapture";
 import { type UnsaidEnd, unsaidEnd } from "./lastEnd";
+import { relaunch } from "./relaunch";
 
 /**
  * Konkord: the app's own log, %APPDATA%\Konkord\logs\main.log (rotated at
@@ -274,7 +275,7 @@ export function initRecovery(window: BrowserWindow) {
     if (relaunching) return;
     relaunching = true;
     setTimeout(() => {
-      app.relaunch({ args });
+      relaunch(args);
       app.exit(0);
     }, 500);
   });
@@ -376,7 +377,7 @@ export function initRecovery(window: BrowserWindow) {
       if (relaunching) return;
       relaunching = true;
       setTimeout(() => {
-        app.relaunch({ args });
+        relaunch(args);
         app.exit(0);
       }, 500);
       return;
@@ -403,7 +404,7 @@ export function initRecovery(window: BrowserWindow) {
         .filter((arg) => arg !== "--hidden")
         .concat(window.isVisible() ? [] : ["--hidden"], NO_GPU_CAPTURE_ARG);
       setTimeout(() => {
-        app.relaunch({ args });
+        relaunch(args);
         app.exit(0);
       }, CAPTURE_RESTART_MS);
     }

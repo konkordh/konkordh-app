@@ -174,7 +174,8 @@ function ListOtherSessions(props: { otherSessions: Accessor<Session[]> }) {
                     (async () => {
                       const mfa = await client().account.mfa();
                       const ticket = await mfaFlow(mfa as never);
-                      session.delete(ticket!);
+                      // Konkord: none when closed without a code
+                      if (ticket) session.delete(ticket);
                     })();
                   }}
                 >

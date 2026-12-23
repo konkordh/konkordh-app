@@ -26,6 +26,19 @@ import { TooltipBase } from "./Tooltip";
 import { UserCard } from "./UserCard";
 
 /**
+ * Whether a floating element is visible
+ *
+ * Konkord: not counting tooltips, which close with the mouse: one on screen
+ * took Esc from the window and the letters from the message box
+ */
+export function floatingOpen() {
+  return floatingElements().some((el) => {
+    const shown = el.show();
+    return shown && !shown.tooltip;
+  });
+}
+
+/**
  * Render the actual floating elements
  */
 export function FloatingManager() {
@@ -49,13 +62,6 @@ export function FloatingManager() {
     document.removeEventListener("pointerdown", onMouseMove);
   });
 
-  /**
-   * Whether a floating element is visible
-   */
-  function anyVisible() {
-    return floatingElements().find((el) => el.show());
-  }
-
   return (
     <Portal mount={document.getElementById("floating")!}>
       <For each={floatingElements()}>
@@ -68,7 +74,7 @@ export function FloatingManager() {
         )}
       </For>
 
-      <Show when={anyVisible()}>
+      <Show when={floatingOpen()}>
         <Keybind
           keybind={KeybindAction.CLOSE_FLOATING}
           onPressed={dismissFloatingElements}

@@ -339,6 +339,9 @@ export function androidScreenHeight() {
  */
 export function installAndroidScreen() {
   if (!hasAndroidScreenPlugin()) return;
+  // a page that just loaded has no capture: one still running belonged to the page
+  // before it (reloaded while sharing), and sharing again would be refused
+  void plugin()?.stop().catch(() => {});
   const md = navigator.mediaDevices;
   if (!md || typeof md.getDisplayMedia === "function") return;
   md.getDisplayMedia = (opts?: DisplayMediaStreamOptions) =>

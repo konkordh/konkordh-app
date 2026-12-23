@@ -446,7 +446,6 @@ export function MessageContextMenu(props: {
         >
           <ContextMenuSubMenu
             icon={<Symbol size={16}>delete_sweep</Symbol>}
-            onClick={() => props.message!.clearReactions()}
             destructive
             buttonContent={<Trans>Remove reaction</Trans>}
           >
