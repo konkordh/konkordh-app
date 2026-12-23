@@ -150,11 +150,7 @@ import { StreamEase } from "./streamEase";
 import { StreamEaseNotice } from "./StreamEaseNotice";
 import { FitLevel } from "./streamFit";
 import { StreamFitNotice } from "./StreamFitNotice";
-import {
-  cardBusy,
-  STREAM_INFO_IDLE_MS,
-  streamInfoChanged,
-} from "./streamInfo";
+import { cardBusy, STREAM_INFO_IDLE_MS, streamInfoChanged } from "./streamInfo";
 import { previewLoop } from "./streamPreview";
 import { StreamWaitNotice } from "./StreamWaitNotice";
 import { knownUpload, uploadBudget } from "./uploadSpeed";
@@ -165,7 +161,7 @@ import {
   voiceSummary,
   voiceWindow,
 } from "./voiceHealth";
-import { preloadDpdfnet, VoiceProcessor } from "./VoiceProcessor";
+import { VoiceProcessor } from "./VoiceProcessor";
 
 type State =
   "READY" | "DISCONNECTED" | "CONNECTING" | "CONNECTED" | "RECONNECTING";
@@ -1384,7 +1380,7 @@ export class Voice {
     );
   }
 
-  // Dynamically set echo cancellation and gain control when the settings are changed
+  // Dynamically set echo cancellation when the settings are changed
   // These functions are needed to maintain reactivity. Don't ask me why but if you make them not functions it breaks.
   private settingsListeners() {
     const getSettings = () => this.#settings;
@@ -1393,13 +1389,6 @@ export class Voice {
       const track = this.getMicrophoneTrack()?.audioTrack;
       if (track) {
         track.constraints.echoCancellation = echoCancellation;
-      }
-    };
-
-    const setAutoGainControl = (autoGainControl: boolean) => {
-      const track = this.getMicrophoneTrack()?.audioTrack;
-      if (track) {
-        track.constraints.autoGainControl = autoGainControl;
       }
     };
 
@@ -1435,7 +1424,6 @@ export class Voice {
 
     createEffect(() => {
       setEchoCancellation(getSettings().echoCancellation ?? true);
-      setAutoGainControl(getSettings().autoGainControl ?? true);
       setNoiseSuppression(browserNoiseSuppression() ? "browser" : "disabled");
       restartTrack();
     });
@@ -1518,19 +1506,13 @@ export class Voice {
 
     this.device.setWakeLocked();
 
-    // Konkord: start fetching the DPDFNet2 model while the room connects
-    if (
-      this.#settings.noiseSupression === "dpdfnet" ||
-      this.#settings.noiseSupression === "deepfilter"
-    )
-      preloadDpdfnet();
-
     const room = new Room({
       audioCaptureDefaults: {
         deviceId: this.#settings.preferredAudioInputDevice,
         echoCancellation: this.#settings.echoCancellation,
         noiseSuppression: this.#settings.noiseSupression === "browser",
-        autoGainControl: this.#settings.autoGainControl,
+        // (Konkord: VoiceProcessor evens out the voice itself)
+        autoGainControl: false,
         voiceIsolation: this.#settings.noiseSupression === "browser",
       },
       audioOutput: {
@@ -3975,7 +3957,8 @@ export class Voice {
       deviceId: this.#settings.preferredAudioInputDevice,
       echoCancellation: this.#settings.echoCancellation,
       noiseSuppression: this.#settings.noiseSupression === "browser",
-      autoGainControl: this.#settings.autoGainControl,
+      // (Konkord: VoiceProcessor evens out the voice itself)
+      autoGainControl: false,
       voiceIsolation: this.#settings.noiseSupression === "browser",
     } as MediaTrackConstraints;
   }

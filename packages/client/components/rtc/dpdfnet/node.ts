@@ -12,17 +12,6 @@ export function dpdfnetWeights() {
   return `${base.replace(/\/*$/, "/")}dpdfnet2_48khz_hr-1.bin`;
 }
 
-/**
- * Start downloading the weights early (e.g. when joining a call), so the
- * worker finds them in the HTTP cache. The body is read to the end (an unread
- * response may not be cached whole) and dropped piece by piece.
- */
-export function preloadDpdfnet() {
-  fetch(dpdfnetWeights())
-    .then((response) => response.body?.pipeTo(new WritableStream()))
-    .catch(() => {});
-}
-
 /** the download can take long on a slow connection */
 const DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
 

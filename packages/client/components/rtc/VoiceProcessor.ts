@@ -49,9 +49,46 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * mic a moment after speech stops, so the leftover hiss between words (raised
  * by automatic gain control) doesn't come through. Opens in 3 ms, holds for
  * 250 ms, fades out over 120 ms.
+ *
+ * It also evens out how loud the voice is: the browser's automatic
+ * gain hears the noise along with the voice, so after a loud noise a soft
+ * voice stayed 20 dB down for 10 s and friends couldn't hear it. So the
+ * browser's is never asked for, and this one listens after the suppression.
+ * How loud the voice's peaks are is followed up at once and down slowly
+ * (faster once something loud is gone), and the gain takes them to
+ * LEVEL_TARGET. The microphone before the suppression (second input, when
+ * there is one) says when nearly all of it is being taken out: what's left
+ * then isn't a voice, and isn't made louder. Without suppression the gate
+ * stays open and only this part works.
  */
 const NOISE_GATE_PROCESSOR = "konkord-noise-gate";
-const NOISE_GATE_CODE = `
+export const NOISE_GATE_CODE = `
+// dBFS of the voice's peaks (30 ms): where they are taken, and what a voice
+// not heard yet is taken for
+const LEVEL_TARGET = -23;
+const LEVEL_START = -35;
+// quieter than this isn't a voice (what's left of the noise)
+const LEVEL_FROM = -62;
+// a voice comes and goes: this much (dB) over the quietest of the last second
+const LEVEL_OVER = 10;
+// dB: at most this much down and up, and how fast a voice gone quiet is followed
+const LEVEL_MIN = -9;
+const LEVEL_MAX = 27;
+const LEVEL_FALL = 2;
+// the voice's peaks this far under (dB) for this long (s): what was loud is
+// gone, followed faster; and at once at the start and after a loud noise, for
+// the first LEVEL_FAST_S of voice
+const LEVEL_AWAY = 8;
+const LEVEL_AWAY_S = 0.5;
+const LEVEL_AWAY_FALL = 14;
+const LEVEL_FAST_S = 3;
+const LEVEL_FAST_FALL = 40;
+// what comes out this far under the microphone (dB) isn't the voice; further
+// and for this long (s), in a room this loud (dBFS): only noise, not raised
+const NOT_VOICE = 10;
+const ONLY_NOISE = 15;
+const ONLY_NOISE_S = 0.3;
+const LOUD_ROOM = -45;
 class KonkordNoiseGate extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -60,9 +97,83 @@ class KonkordNoiseGate extends AudioWorkletProcessor {
     this.open = false;
     this.hold = 0;
     this.enabled = true;
+    this.leveling = false;
+    this.sound = 0;
+    this.voice = LEVEL_START;
+    this.level = 1;
+    this.raw = 0;
+    this.away = 0;
+    this.noise = 0;
+    this.removed = 0;
+    this.fast = LEVEL_FAST_S;
+    this.lows = [0, 0];
+    this.lowFor = 0;
+    this.silent = true;
     this.port.onmessage = (e) => {
       if (e.data && e.data.type === "enabled") this.enabled = !!e.data.value;
+      if (e.data && e.data.type === "leveling") this.leveling = !!e.data.value;
     };
+  }
+  /** the gain that evens out the voice, a block on */
+  nextLevel(sound, raw, quantum) {
+    // muted (exact silence) says nothing about the room; what comes after is
+    // measured from scratch, else its hiss would look like a voice starting
+    if ((raw || sound) < 1e-10) {
+      this.silent = true;
+      return this.level;
+    }
+    if (this.silent) {
+      this.silent = false;
+      this.sound = sound;
+      this.raw = raw;
+      this.lows = [0, 0];
+      this.lowFor = 0;
+    }
+    this.sound += (sound - this.sound) * Math.min(1, quantum / 0.03);
+    this.raw += (raw - this.raw) * Math.min(1, quantum / 0.03);
+    const db = 10 * Math.log10(this.sound + 1e-12);
+    const mic = 10 * Math.log10(this.raw + 1e-12);
+    this.lows[1] = Math.min(this.lows[1], db);
+    this.lowFor += quantum;
+    if (this.lowFor > 1) {
+      this.lows = [this.lows[1], db];
+      this.lowFor = 0;
+    }
+    if (
+      this.open &&
+      db > LEVEL_FROM &&
+      db > mic - NOT_VOICE &&
+      db > Math.min(this.lows[0], this.lows[1]) + LEVEL_OVER
+    ) {
+      this.away = db > this.voice - LEVEL_AWAY ? 0 : this.away + quantum;
+      this.fast -= quantum;
+      // (a bang, or someone loud starting: once gone, back fast)
+      if (db > this.voice + 6) this.fast = LEVEL_FAST_S;
+      if (db > this.voice)
+        // (a word much louder than the last: at once, before it is cut)
+        this.voice +=
+          (db - this.voice) *
+          Math.min(1, quantum / (db > this.voice + 6 ? 0.01 : 0.1));
+      else
+        this.voice -=
+          (this.away <= LEVEL_AWAY_S
+            ? LEVEL_FALL
+            : this.fast > 0
+              ? LEVEL_FAST_FALL
+              : LEVEL_AWAY_FALL) * quantum;
+    }
+    this.noise =
+      mic > LOUD_ROOM && db < mic - ONLY_NOISE ? this.noise + quantum : 0;
+    // (for longer than the suppressor's delay, ~70 ms: not a word starting)
+    this.removed =
+      mic > LOUD_ROOM && db < mic - NOT_VOICE ? this.removed + quantum : 0;
+    if (this.removed > 0.15) this.fast = LEVEL_FAST_S;
+    let gain = this.leveling
+      ? Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, LEVEL_TARGET - this.voice))
+      : 0;
+    if (this.noise > ONLY_NOISE_S) gain = Math.min(0, gain);
+    const wanted = Math.pow(10, gain / 20);
+    return this.level + (wanted - this.level) * Math.min(1, quantum / 0.02);
   }
   process(inputs, outputs) {
     const input = inputs[0];
@@ -71,6 +182,11 @@ class KonkordNoiseGate extends AudioWorkletProcessor {
     const ch = input[0];
     let sum = 0;
     for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+    const mic = inputs[1] && inputs[1][0];
+    let raw = 0;
+    if (mic) for (let i = 0; i < mic.length; i++) raw += mic[i] * mic[i];
+    // (a number gone wrong would stay in what is remembered: left out)
+    if (!Number.isFinite(sum + raw)) return true;
     const db = 10 * Math.log10(sum / ch.length + 1e-12);
     // the floor drops to quiet moments fast and rises very slowly (~1 min),
     // so long speech doesn't become the new floor. Exact silence (the AI
@@ -87,6 +203,8 @@ class KonkordNoiseGate extends AudioWorkletProcessor {
       if (this.hold <= 0) this.open = false;
     }
     const target = !this.enabled || this.open ? 1 : 0;
+    const from = this.level;
+    this.level = this.nextLevel(sum / ch.length, raw / ch.length, quantum);
     const start = this.gain;
     this.gain = target > start
       ? Math.min(1, start + quantum / 0.003)
@@ -95,7 +213,11 @@ class KonkordNoiseGate extends AudioWorkletProcessor {
       const src = input[c] || ch;
       const dst = output[c];
       for (let i = 0; i < dst.length; i++) {
-        dst[i] = src[i] * (start + ((this.gain - start) * i) / dst.length);
+        const part = i / dst.length;
+        dst[i] =
+          src[i] *
+          (start + (this.gain - start) * part) *
+          (from + (this.level - from) * part);
       }
     }
     return true;
@@ -118,7 +240,14 @@ async function createNoiseGate(context: AudioContext) {
     noiseGateModules.set(context, module);
   }
   await module;
-  return new AudioWorkletNode(context, NOISE_GATE_PROCESSOR);
+  // (the suppressed voice, and the microphone before that)
+  return new AudioWorkletNode(context, NOISE_GATE_PROCESSOR, {
+    numberOfInputs: 2,
+    // (one voice: a microphone heard only on the right side is in it too)
+    channelCount: 1,
+    channelCountMode: "explicit",
+    outputChannelCount: [1],
+  });
 }
 
 let dpdfnetFailedAt = 0;
@@ -150,7 +279,6 @@ export function resetDpdfnetFailures() {
   dpdfnetFailures = 0;
 }
 
-export { preloadDpdfnet } from "./dpdfnet/node";
 export { activeNoiseEngine };
 
 /**
@@ -233,23 +361,20 @@ export class VoiceProcessor implements TrackProcessor<
 
     // Create a solid root to track changes to the settings
     createRoot((dispose) => {
-      // Konkord: noise gate on / off live
-      createEffect(() => {
-        this.gateNode?.port.postMessage({
-          type: "enabled",
-          value: this.getSettings().noiseGate,
-        });
-      });
-
       // On input volume setting change, set the gain
       createEffect(() => {
         this.setGain(this.getSettings().inputVolume);
       });
 
       // On noise suppression setting change, re-route the graph
+      // (Konkord: and on the gate's and the automatic gain's)
       createEffect(
         on(
-          () => this.getSettings().noiseSupression,
+          () => [
+            this.getSettings().noiseSupression,
+            this.getSettings().noiseGate,
+            this.getSettings().autoGainControl,
+          ],
           () => this.route(),
           { defer: true },
         ),
@@ -367,6 +492,12 @@ export class VoiceProcessor implements TrackProcessor<
       });
 
     this.gateNode?.disconnect();
+    const leveling = !!this.getSettings().autoGainControl;
+    this.gateNode?.port.postMessage({ type: "leveling", value: leveling });
+    this.gateNode?.port.postMessage({
+      type: "enabled",
+      value: !!node && this.getSettings().noiseGate,
+    });
 
     if (engine && node) {
       this.sourceNode.connect(this.highpassNode!);
@@ -374,6 +505,7 @@ export class VoiceProcessor implements TrackProcessor<
       // Konkord: what's left of the noise between words is gated away
       if (this.gateNode) {
         node.connect(this.gateNode);
+        this.highpassNode!.connect(this.gateNode, 0, 1);
         this.gateNode.connect(this.compressorNode!);
       } else {
         node.connect(this.compressorNode!);
@@ -382,7 +514,14 @@ export class VoiceProcessor implements TrackProcessor<
     }
 
     // Bypass, or pass audio through untouched while the engine loads
-    this.sourceNode.connect(this.gainNode);
+    // (Konkord: but as loud as with one, unless the automatic gain is off)
+    if (this.gateNode && leveling) {
+      this.sourceNode.connect(this.highpassNode!);
+      this.highpassNode!.connect(this.gateNode);
+      this.gateNode.connect(this.compressorNode!);
+    } else {
+      this.sourceNode.connect(this.gainNode);
+    }
     if (engine) this.pendingLoad = this.loadEngine(engine, context);
   }
 
@@ -524,6 +663,9 @@ export class VoiceProcessor implements TrackProcessor<
     // Highpass filter in front of the engine
     this.highpassNode = context.createBiquadFilter();
     this.highpassNode.type = "highpass";
+    // (the suppressors read one channel: the two sides together)
+    this.highpassNode.channelCount = 1;
+    this.highpassNode.channelCountMode = "explicit";
     this.highpassNode.frequency.value = 50;
     this.highpassNode.Q.value = Math.SQRT1_2;
 
@@ -570,13 +712,7 @@ export class VoiceProcessor implements TrackProcessor<
       gate?.disconnect();
       return;
     }
-    if (gate) {
-      gate.port.postMessage({
-        type: "enabled",
-        value: this.settings.noiseGate,
-      });
-      this.gateNode = gate;
-    }
+    this.gateNode = gate;
 
     this.route();
 

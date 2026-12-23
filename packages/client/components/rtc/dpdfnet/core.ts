@@ -47,7 +47,10 @@ export class DpdfnetStream {
   private input: Float32Array;
   private output: Float32Array;
 
-  private constructor(private model: ModelExports) {
+  private constructor(
+    private model: ModelExports,
+    private start: Float32Array,
+  ) {
     const { buffer } = model.memory;
     this.input = new Float32Array(buffer, model.input(), HOP);
     this.output = new Float32Array(buffer, model.output(), HOP);
@@ -61,7 +64,7 @@ export class DpdfnetStream {
    */
   static async create(
     module: WebAssembly.Module,
-    weights: ReadableStreamDefaultReader<Uint8Array>,
+    weights: Pick<ReadableStreamDefaultReader<Uint8Array>, "read">,
     state: Float32Array,
   ) {
     const instance = await WebAssembly.instantiate(module, {});
@@ -80,23 +83,39 @@ export class DpdfnetStream {
     }
     if (at !== size)
       throw new Error(`DPDFNet2 weights: ${at} of ${size} bytes`);
-    new Float32Array(buffer, model.state(), state.length).set(state);
-    return new DpdfnetStream(model);
+    const stream = new DpdfnetStream(model, state);
+    stream.forget();
+    return stream;
+  }
+
+  /** start over, as if nothing had been heard yet */
+  forget() {
+    const { buffer } = this.model.memory;
+    new Float32Array(buffer, this.model.state(), this.start.length).set(
+      this.start,
+    );
   }
 
   /**
    * A silent hop (muted microphone): skip the model, finish the frame that was
    * still overlapping and start the next sound from a clean window
+   * @param out where the sound goes (a new hop each 10 ms piled up to 30 MB
+   * between two clean-ups)
    */
-  silence(): Float32Array {
+  silence(out: Float32Array = new Float32Array(HOP)): Float32Array {
     this.model.silence();
-    return this.output.slice();
+    out.set(this.output);
+    return out;
   }
 
-  process(hop: Float32Array): Float32Array {
+  process(
+    hop: Float32Array,
+    out: Float32Array = new Float32Array(HOP),
+  ): Float32Array {
     this.input.set(hop);
     this.model.process();
-    return this.output.slice();
+    out.set(this.output);
+    return out;
   }
 }
 
@@ -126,6 +145,15 @@ const QUIET_OUT = 0.003;
 const REST_AFTER_HOPS = 30;
 /** the microphone this much above the noise heard while resting (+4 dB) wakes it */
 const WAKE_OVER_FLOOR = 1.6;
+/**
+ * a room louder than this (-45 dBFS) keeps it awake: talking over a vacuum
+ * cleaner barely raises the level, and the voice was cut
+ */
+const LOUD_ROOM = 0.0056;
+/** output this far under the microphone (-10 dB): noise being taken out */
+const REMOVED = 3;
+/** noise gone when the room is this far under what was being taken out (-10 dB) */
+const GONE = 3;
 /** hops heard just before waking, run first so the model starts in context */
 const WARM_HOPS = 3;
 
@@ -146,6 +174,16 @@ export class ModelRest {
   private quietLevel = 0;
   private quietHigh = 0;
   private recent: Float32Array[] = [];
+  /** level of the noise the model has been taking out, and so is used to */
+  private noise = 0;
+  /** the last levels heard while running (the output comes ~5 hops late) */
+  private heard: number[] = [];
+  /**
+   * it just woke, and that noise is gone: the model starts over. Used to a
+   * TV or people talking loud, it took a voice softer than them for more of
+   * it, for 1 to 3 s and more
+   */
+  startOver = false;
 
   /** hops resting so far (for stats) */
   rested = 0;
@@ -155,15 +193,19 @@ export class ModelRest {
    * silence), otherwise the hops to run in order, this one last
    */
   next(hop: Float32Array): Float32Array[] | undefined {
+    this.startOver = false;
     if (!this.resting) return [hop];
     const level = rms(hop);
     const high = highs(hop);
     if (
       level > this.floor * WAKE_OVER_FLOOR ||
-      high > this.highFloor * WAKE_OVER_FLOOR
+      high > this.highFloor * WAKE_OVER_FLOOR ||
+      this.floor > LOUD_ROOM
     ) {
       this.resting = false;
       this.quietHops = 0;
+      this.startOver = this.noise > this.floor * GONE;
+      if (this.startOver) this.noise = 0;
       const warm = this.recent;
       this.recent = [];
       return [...warm, hop];
@@ -174,24 +216,38 @@ export class ModelRest {
       level < this.floor ? level : this.floor * 0.995 + level * 0.005;
     this.highFloor =
       high < this.highFloor ? high : this.highFloor * 0.995 + high * 0.005;
-    this.recent.push(hop);
-    if (this.recent.length > WARM_HOPS) this.recent.shift();
+    // (a copy: the hop itself goes back with the next sound)
+    const kept =
+      this.recent.length < WARM_HOPS
+        ? new Float32Array(hop.length)
+        : this.recent.shift()!;
+    kept.set(hop);
+    this.recent.push(kept);
     this.rested++;
     return undefined;
   }
 
   /** what the model returned for the last hop it ran */
   ran(hop: Float32Array, out: Float32Array) {
-    if (rms(out) >= QUIET_OUT) {
+    const level = rms(hop);
+    const left = rms(out);
+    this.heard.push(level);
+    if (this.heard.length > 8) this.heard.shift();
+    // (the quietest of them: the start of a word, still to come out, isn't
+    // noise being taken out)
+    const around = Math.min(...this.heard);
+    if (left * REMOVED < around)
+      this.noise +=
+        (around - this.noise) * (around > this.noise ? 0.03 : 0.003);
+    if (left >= QUIET_OUT) {
       this.quietHops = 0;
       return;
     }
-    const level = rms(hop);
     const high = highs(hop);
     const first = this.quietHops++ === 0;
     this.quietLevel = first ? level : Math.min(this.quietLevel, level);
     this.quietHigh = first ? high : Math.min(this.quietHigh, high);
-    if (this.quietHops < REST_AFTER_HOPS) return;
+    if (this.quietHops < REST_AFTER_HOPS || this.quietLevel > LOUD_ROOM) return;
     // the model's output lags the microphone by its look-ahead: a word that
     // just started is still quiet at the output, so don't rest while the
     // microphone already rises over the quiet stretch

@@ -36,6 +36,27 @@ async function compileModel() {
   throw new Error("DPDFNet2: no version for this browser");
 }
 
+/**
+ * a download piece by piece, always into the same piece of memory where the
+ * browser can (else its 10 MB stay behind until the next clean-up)
+ */
+function pieces(body: ReadableStream<Uint8Array>) {
+  let reader: ReadableStreamBYOBReader;
+  try {
+    reader = body.getReader({ mode: "byob" });
+  } catch {
+    return body.getReader();
+  }
+  let piece = new ArrayBuffer(65536);
+  return {
+    read: async () => {
+      const got = await reader.read(new Uint8Array(piece));
+      if (got.value) piece = got.value.buffer as ArrayBuffer;
+      return got as ReadableStreamReadResult<Uint8Array>;
+    },
+  };
+}
+
 self.onmessage = async (event: MessageEvent<Init>) => {
   if (event.data?.type !== "init") return;
   const { weights, port } = event.data;
@@ -49,7 +70,7 @@ self.onmessage = async (event: MessageEvent<Init>) => {
     }
     const stream = await DpdfnetStream.create(
       module,
-      response.body.getReader(),
+      pieces(response.body),
       initialState(meta.stateSize, meta.erbNormInit, meta.specNormInit),
     );
     // Konkord: the model rests while nobody talks (see ModelRest)
@@ -57,26 +78,40 @@ self.onmessage = async (event: MessageEvent<Init>) => {
     let busy = 0;
     let frames = 0;
     let reported = false;
+    let muted = false;
+    // each hop goes back with a later sound in it: none is made anew
+    let spare: Float32Array = new Float32Array(HOP);
+    const swap = (hop: Float32Array) => {
+      const out = spare;
+      spare = hop;
+      return out;
+    };
 
     const handle = (hop: Float32Array | 0) => {
       // silent hop (muted mic): no inference, just keep the timeline
       if (hop === 0) {
+        // (the first ends the frame in progress, after it all is silence)
+        if (muted) return 0;
+        muted = true;
         rest.muted();
         return stream.silence();
       }
+      muted = false;
       const hops = rest.next(hop);
       // nobody talking: no inference, the frame in progress fades out
-      if (!hops) return stream.silence();
+      if (!hops) return stream.silence(swap(hop));
       const started = performance.now();
+      if (rest.startOver) stream.forget();
       // waking up: the hops just before run first, their sound is already
       // out as silence
-      for (const warm of hops.slice(0, -1)) stream.process(warm);
-      const out = stream.process(hop);
+      for (const warm of hops.slice(0, -1)) stream.process(warm, warm);
+      const out = stream.process(hop, spare);
       // a number gone wrong would stay in the model's memory and mute the
       // microphone for good: the page goes on with the light engine
       if (!Number.isFinite(out[0] + out[HOP - 1]))
         throw new Error("DPDFNet2: not a number");
       rest.ran(hop, out);
+      spare = hop;
       busy += (performance.now() - started) / hops.length;
       frames++;
       if (frames === FIRST_CHECK || frames % CHECK_EVERY === 0) {
@@ -95,7 +130,8 @@ self.onmessage = async (event: MessageEvent<Init>) => {
     port.onmessage = (message: MessageEvent<Float32Array | 0>) => {
       try {
         const out = handle(message.data);
-        port.postMessage(out, [out.buffer]);
+        if (out) port.postMessage(out, [out.buffer as ArrayBuffer]);
+        else port.postMessage(0);
       } catch (err) {
         self.postMessage({ type: "error", message: String(err) });
       }

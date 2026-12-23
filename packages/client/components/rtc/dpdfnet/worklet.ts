@@ -3,7 +3,8 @@
  * worker and plays back what it returns. Two hops are buffered before
  * playing (20 ms) to absorb the worker's timing; if it falls behind, old hops
  * are dropped so the delay can't grow. Silent hops (muted mic) are sent as 0
- * so the worker skips the model. If the worker stops answering for 300 ms the
+ * so the worker skips the model, and come back as 0. The hops go round (sent,
+ * returned with sound, played, filled again): none is left for the clean-up. If the worker stops answering for 300 ms the
  * page is told ("stalled") so it can switch engines.
  * Konkord: the same when the voice breaks up: three gaps (the worker late
  * again and again, e.g. the app minimized while a game takes the CPU) within
@@ -12,6 +13,7 @@
 export const PROCESSOR = "konkord-dpdfnet";
 export const WORKLET_CODE = `
 const HOP = 480;
+const SILENCE = new Float32Array(HOP);
 const STALL_QUANTA = 112; // ~300 ms of 128 sample blocks
 const CHOPPY_GAPS = 3;
 const CHOPPY_QUANTA = 750; // ~2 s of 128 sample blocks
@@ -22,6 +24,7 @@ class KonkordDpdfnet extends AudioWorkletProcessor {
     this.filled = 0;
     this.loud = false;
     this.queue = [];
+    this.free = [];
     this.current = null;
     this.read = 0;
     this.playing = false;
@@ -39,7 +42,7 @@ class KonkordDpdfnet extends AudioWorkletProcessor {
         this.worker.onmessage = (message) => {
           this.waiting--;
           this.sinceAnswer = 0;
-          this.queue.push(message.data);
+          this.queue.push(message.data || SILENCE);
         };
       } else if (data.stop) {
         this.stopped = true;
@@ -61,7 +64,7 @@ class KonkordDpdfnet extends AudioWorkletProcessor {
         if (this.filled === HOP) {
           if (this.loud) {
             this.worker.postMessage(this.hop, [this.hop.buffer]);
-            this.hop = new Float32Array(HOP);
+            this.hop = this.free.pop() || new Float32Array(HOP);
           } else {
             this.worker.postMessage(0);
           }
@@ -83,6 +86,8 @@ class KonkordDpdfnet extends AudioWorkletProcessor {
     for (let i = 0; i < out.length; i++) {
       if (!this.playing) { out[i] = 0; continue; }
       if (!this.current || this.read >= HOP) {
+        if (this.current && this.current !== SILENCE && this.free.length < 8)
+          this.free.push(this.current);
         this.current = this.queue.shift() || null;
         this.read = 0;
         if (!this.current) {
