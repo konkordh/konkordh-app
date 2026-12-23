@@ -197,6 +197,7 @@ export function YouBlock() {
                 onClick={() => void me().edit({ status: { presence } })}
               >
                 <UserStatus size="12" status={presence} />
+                <span class={presenceLabel}>{presenceName(presence)}</span>
               </button>
             )}
           </For>
@@ -823,7 +824,16 @@ const presences = css({
   padding: "4px",
   borderRadius: "999px",
   border: hairline,
-  _phone: { flexBasis: "100%", justifyContent: "space-around" },
+  _phone: { flexBasis: "100%", gap: 0, borderRadius: "14px" },
+});
+
+/** Konkord: a finger has no tooltip: the names are written on a phone */
+const presenceLabel = css({
+  display: "none",
+  _phone: { display: "block" },
+  fontSize: "10.5px",
+  lineHeight: 1.2,
+  color: "var(--md-sys-color-on-surface)",
 });
 
 const presenceDot = css({
@@ -832,7 +842,16 @@ const presenceDot = css({
   width: "26px",
   height: "26px",
   // a finger needs more than a mouse
-  _phone: { width: "40px", height: "40px" },
+  _phone: {
+    flex: "1 1 0",
+    minWidth: "min-content",
+    height: "auto",
+    minHeight: "52px",
+    alignContent: "start",
+    gap: "6px",
+    padding: "8px 4px",
+    borderRadius: "10px",
+  },
   padding: 0,
   border: "none",
   borderRadius: "50%",

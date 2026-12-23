@@ -3350,7 +3350,7 @@ msgstr "Enviar mensagem"
 #. placeholder {0}: props.channel.recipient?.displayName
 #: src/interface/channels/text/Composition.tsx
 msgid "Message {0}"
-msgstr "Enviar mensagem para {0}"
+msgstr "Mensagem para {0}"
 
 #: components/app/interface/settings/user/appearance/AppearanceMenu.tsx
 msgid "Message Group Spacing"

@@ -443,9 +443,13 @@ export function MessageComposition(props: Props) {
               >
                 {(triggerProps) => (
                   <>
+                    {/* Konkord: on a phone the smiley has the GIFs in a tab,
+                        and the box needs the room */}
                     <Show
                       when={
-                        !canSend() && props.channel.havePermission("SendEmbeds")
+                        !canSend() &&
+                        !state.appDrawer() &&
+                        props.channel.havePermission("SendEmbeds")
                       }
                     >
                       <MessageBox.InlineIcon>

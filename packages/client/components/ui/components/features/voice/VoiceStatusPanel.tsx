@@ -117,7 +117,7 @@ export function VoiceStatusPanel() {
               />
               <CallButton
                 size="xs"
-                ghost
+                off
                 tooltip={t`End call`}
                 onPress={() => voice.disconnect()}
               >

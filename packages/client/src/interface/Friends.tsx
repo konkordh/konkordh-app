@@ -85,7 +85,7 @@ export function Friends() {
   const searching = () => !!query().trim();
 
   const tabs: { id: Page; label: () => string }[] = [
-    { id: "online", label: () => t`Online` },
+    { id: "online", label: () => t`Online now` },
     { id: "all", label: () => t`All` },
     { id: "pending", label: () => t`Pending` },
     { id: "blocked", label: () => t`Blocked` },
@@ -142,7 +142,7 @@ export function Friends() {
 
             {/* Konkord: a search in the first tab finds offline friends too */}
             <Show when={page() === "online" && !searching()}>
-              <People title={t`Online`} users={lists().online} />
+              <People title={t`Online now`} users={lists().online} />
             </Show>
             <Show
               when={page() === "all" || (page() === "online" && searching())}

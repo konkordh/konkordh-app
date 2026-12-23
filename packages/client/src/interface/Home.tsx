@@ -91,7 +91,7 @@ const side = css({
 const Shortcuts = styled("div", {
   base: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
     gap: "8px",
     marginTop: "32px",
     // the shortcuts may be the first block now
@@ -123,13 +123,13 @@ function ShortcutsBlock() {
       <CategoryButton
         onClick={() =>
           openModal({
-            type: "create_group_or_server",
+            type: "create_or_join_server",
             client: client()!,
           })
         }
         icon={<Symbol fill>add_circle</Symbol>}
       >
-        <Trans>Create a group or server</Trans>
+        <Trans>Create or join a server</Trans>
       </CategoryButton>
       <CategoryButton
         onClick={() => openModal({ type: "add_friend", client: client() })}

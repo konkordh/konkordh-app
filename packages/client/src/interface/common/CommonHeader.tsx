@@ -1,5 +1,3 @@
-import { BiRegularChevronLeft, BiRegularChevronRight } from "solid-icons/bi";
-
 import { JSX, Match, Show, Switch } from "solid-js";
 
 import { useLingui } from "@lingui/solid/macro";
@@ -12,9 +10,9 @@ import { LAYOUT_SECTIONS } from "@revolt/state/stores/Layout";
 import { Symbol } from "@revolt/ui";
 
 /**
- * Wrapper for header icons which adds the chevron on the
- * correct side for toggling sidebar (if on desktop) and
- * the hamburger icon to open sidebar (if on mobile).
+ * Wrapper for header icons which adds the button for toggling the sidebar
+ * (if on desktop) and the arrow back to it (if on mobile).
+ * Konkord: a side panel, not a "‹": that looked like "back"
  */
 export function HeaderIcon(props: { children: JSX.Element }) {
   const state = useState();
@@ -52,7 +50,7 @@ export function HeaderIcon(props: { children: JSX.Element }) {
         <Switch
           fallback={
             <>
-              <BiRegularChevronRight size={20} />
+              <Symbol size={20}>left_panel_open</Symbol>
               {props.children}
             </>
           }
@@ -66,7 +64,7 @@ export function HeaderIcon(props: { children: JSX.Element }) {
               true,
             )}
           >
-            <BiRegularChevronLeft size={20} />
+            <Symbol size={20}>left_panel_close</Symbol>
             {props.children}
           </Match>
         </Switch>
@@ -109,4 +107,5 @@ const container = css({
   display: "flex",
   cursor: "pointer",
   alignItems: "center",
+  gap: "6px",
 });
